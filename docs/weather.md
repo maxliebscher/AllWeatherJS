@@ -145,7 +145,7 @@ const weatherModule = createWeatherModule({
 })
 ```
 
-The adapter passes the context to the wrapper, which passes only the position to the weather controller. Advance the clock once per tick. The bridge writes finite values to a `set(name, value)` target. It maps the observer's rain and snow to `rainIntensity` and `snowIntensity`, normalized snow cover to `snowDepth`, and the reference speed in m/s to `windSpeed`. It also forwards `wetness`. A host can supply `windDir` or `temperatureC` in a snapshot. Missing values leave existing signals untouched.
+The adapter passes the context to the wrapper, which passes only the position to the weather controller. Advance the clock once per tick. Calling `init` again disposes any state the module already holds, `dispose` releases the current state, and an update after `dispose` is ignored until `init` is called again. The bridge writes finite values to a `set(name, value)` target. It maps the observer's rain and snow to `rainIntensity` and `snowIntensity`, normalized snow cover to `snowDepth`, and the reference speed in m/s to `windSpeed`. It also forwards `wetness`. A host can supply `windDir` or `temperatureC` in a snapshot. Missing values leave existing signals untouched.
 
 ## Moving storm front
 
