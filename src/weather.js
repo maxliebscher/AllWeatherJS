@@ -234,7 +234,7 @@ export function createWeather({
   function setDirection(degrees){
     if(!Number.isFinite(degrees))throw new TypeError('Expected a finite bearing');
     bearing=wrap(degrees,360)*Math.PI/180;
-    if(active||s.cloudscape?.shower)update(0,eye);else wind();
+    if(active||map||s.cloudscape?.shower)update(0,eye);else wind();
   }
   if(stormFront!==null)setStormFront(stormFront);else update(0);
   if(s.cloudscape?.shower)s.wetness=s.leafWater=s.fabric=s.rain;

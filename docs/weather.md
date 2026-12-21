@@ -91,7 +91,7 @@ With `shower`, `rain` sets the regional strength even when `localRain` is false.
 
 - `clouds`, `rain`, `snow`, `fog` and `storm` are clamped to [0, 1]. `speed` is clamped to [0, 45] m/s. Rain and snow can coexist. Setting storm intensity alone controls lightning activity, without forcing a particular cloud cover.
 - The second argument `{immediate: true}` jumps the specified controls. Materials retain their moisture and snow history. Call `update(0, observer)` to resample local rain after an edit or a teleport.
-- `weather.setDirection(degrees)` changes the bearing without rotating or teleporting the entire cloud field. `setHour(hour)` changes the solar hour without rolling the day. Both are immediate.
+- `weather.setDirection(degrees)` changes the bearing without rotating or teleporting the entire cloud field. `setHour(hour)` changes the solar hour without rolling the day. Both are immediate; `setDirection` also resamples local rain at the last observer, as the cloud field's wind drift changes.
 - `weather.update(dt, observer)` accepts 0 to 86,400 seconds. Pass a world-space position with finite `x` and `z`. The default observer is the world origin. For parented cameras use `camera.getWorldPosition(eye)`.
 - `nextWeather({season, hour, day, weather}, index)` is the deterministic transition rule. Supply a changing integer index and the current named weather. A host with its own calendar can leave `forecastEvery` disabled and call this function explicitly.
 

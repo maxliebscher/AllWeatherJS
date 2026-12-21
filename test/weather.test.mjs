@@ -73,6 +73,20 @@ test('mapping across negative coordinates, tile boundaries and wind drift',()=>{
   }
   assert.ok(Math.max(...values)-Math.min(...values)>.55);
 });
+test('changing the wind bearing resamples local rain immediately',()=>{
+  const w=createWeather({preset:'rain',localRain:true,direction:10,seed:23});
+  const eye={x:160,z:80};
+  const before=w.update(0,eye).rain;
+  close(before,.5980699955713537);
+  w.setDirection(190);
+  assert.equal(w.state.rain,.79,'the observer is now under a rain cell');
+  assert.ok(w.state.rain!==before);
+  assert.equal(w.update(0,eye).rain,w.state.rain,'a later update agrees');
+  // A bearing change still leaves the cloud field in place.
+  const flow={...w.state.flow};
+  w.setDirection(370);
+  assert.deepEqual(w.state.flow,flow);
+});
 test('surface, cloth and foliage dry at independent rates',()=>{
   const w=createWeather({preset:'rain'});
   w.set('clear',{immediate:true});
