@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import {createWeather,presets,sunPosition,nextWeather} from '../src/weather.js';
+import {createWeather,createStormFront,presets,sunPosition,nextWeather} from '../src/weather.js';
 import {rainSource,columnAt,cellPeriod,columnRate} from '../src/weather/column.js';
 import {coverageMap} from '../src/weather/coverage.js';
 
@@ -86,6 +86,20 @@ test('changing the wind bearing resamples local rain immediately',()=>{
   const flow={...w.state.flow};
   w.setDirection(370);
   assert.deepEqual(w.state.flow,flow);
+});
+test('an empty control patch keeps the preset and a running storm front',()=>{
+  const w=createWeather({preset:'rain',seed:9});
+  const before=structuredClone(w.state);
+  assert.equal(w.set({}),w.state);
+  assert.equal(w.preset,'rain');
+  assert.deepEqual(w.state,before);
+  w.setStormFront(createStormFront({seed:5}));
+  w.update(2);
+  assert.ok(w.stormFront,'the front is running');
+  w.set({});
+  assert.ok(w.stormFront,'an empty patch does not cancel the front');
+  w.set({clouds:.5});
+  assert.equal(w.stormFront,null,'a real patch still takes control');
 });
 test('surface, cloth and foliage dry at independent rates',()=>{
   const w=createWeather({preset:'rain'});

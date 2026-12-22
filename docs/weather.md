@@ -87,7 +87,7 @@ With `shower`, `rain` sets the regional strength even when `localRain` is false.
 
 ## Live controls
 
-`weather.set(name)` transitions to one of `clear`, `fair`, `cloudy`, `fog`, `drizzle`, `rain`, `storm` or `snow`. `weather.set({clouds: .55, speed: 6})` patches the current goal. The other targets keep their values. `weather.preset` is the name of the most recently requested goal or `'custom'`. The read-only preset definitions are exported as `presets`.
+`weather.set(name)` transitions to one of `clear`, `fair`, `cloudy`, `fog`, `drizzle`, `rain`, `storm` or `snow`. `weather.set({clouds: .55, speed: 6})` patches the current goal. The other targets keep their values. An empty patch changes nothing and leaves a running storm front in place. `weather.preset` is the name of the most recently requested goal or `'custom'`. The read-only preset definitions are exported as `presets`.
 
 - `clouds`, `rain`, `snow`, `fog` and `storm` are clamped to [0, 1]. `speed` is clamped to [0, 45] m/s. Rain and snow can coexist. Setting storm intensity alone controls lightning activity, without forcing a particular cloud cover.
 - The second argument `{immediate: true}` jumps the specified controls. Materials retain their moisture and snow history. Call `update(0, observer)` to resample local rain after an edit or a teleport.

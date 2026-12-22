@@ -191,6 +191,9 @@ export function createWeather({
   }
   function set(value,{immediate=false}={}){
     const patch=conditions(value);
+    // An empty patch asks for nothing. Keep the preset name and a running
+    // storm front instead of treating it as a manual override.
+    if(!Object.keys(patch).length)return s;
     if(active)setStormFront(null);
     return apply(value,patch,immediate);
   }
