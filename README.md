@@ -97,7 +97,7 @@ Install the source from GitHub with a compatible Three.js version. For reproduci
 npm install three@0.185.1 github:maxliebscher/AllWeatherJS
 ```
 
-The package is ESM. Use one copy of Three.js across the renderer, node materials and your application. The supported range is `>=0.185.1 <0.188`.
+The package is ESM. Use one copy of Three.js across the renderer, node materials and your application. The supported range is `>=0.185.1 <0.189`.
 
 ```js
 import * as THREE from 'three'
