@@ -1,6 +1,6 @@
-import { DataTexture, DoubleSide, LinearFilter, Mesh, PlaneGeometry, RenderTarget } from 'three'
+import { Data3DTexture, DataTexture, DoubleSide, LinearFilter, Mesh, PlaneGeometry, RenderTarget } from 'three'
 import { NodeMaterial } from 'three/webgpu'
-import { cameraWorldMatrix, positionLocal, sampler, texture, texture3D,
+import { cameraWorldMatrix, positionLocal, sampler, screenCoordinate, texture, texture3D,
   uniform, uv, vec4, wgslFn } from 'three/tsl'
 import { assembleSkyShader } from './assemble.js'
 import { prepareVolume } from './volume.js'
@@ -10,6 +10,10 @@ function makePass(renderer, refs, source, pass) {
   const values = [uv()]
   const bindings = []
   for (const { name, type } of controls) {
+    if (name === 'raster') {
+      values.push(screenCoordinate.xy)
+      continue
+    }
     if (name === 'cameraWorld') {
       values.push(cameraWorldMatrix)
       continue
@@ -20,18 +24,28 @@ function makePass(renderer, refs, source, pass) {
     bindings.push({ node, ref })
     values.push(node)
   }
-  let empty
+  let empty, hollow
   for (const { name, type } of images) {
     const ref = refs[name]
     if (!ref) throw new TypeError('Missing ' + pass + ' texture ' + name)
-    if (!ref.value && !empty) {
+    if (!ref.value && type === 'sampler3D') {
+      // Compiling ahead of the first cloud form. Same layout, one voxel.
+      hollow ??= new Data3DTexture(new Uint8Array(4), 1, 1, 1)
+      hollow.minFilter = hollow.magFilter = LinearFilter
+      hollow.needsUpdate = true
+    } else if (!ref.value && !empty) {
       empty = new DataTexture(new Uint8Array(4), 1, 1)
       empty.minFilter = empty.magFilter = LinearFilter
       empty.needsUpdate = true
     }
-    if (name === 'cloudNoise') prepareVolume(renderer, ref.value)
-    const image = type === 'sampler3D' ? texture3D(ref.value) : texture(ref.value ?? empty)
-    bindings.push({ node: image, ref })
+    const layered = name === 'cloudNoise' || name === 'formNoise'
+    if (ref.value && layered) prepareVolume(renderer, ref.value)
+    const image = type === 'sampler3D' ? texture3D(ref.value ?? hollow) : texture(ref.value ?? empty)
+    // Three normally merges bindings by texture UUID. Two placements
+    // that share one texture today can point to different ones tomorrow.
+    // So can two inputs that start on the same placeholder.
+    if (!ref.value || /^form(Data|Bounds)/.test(name)) image.getUniformHash = () => image.uuid
+    bindings.push({ node: image, ref, layered })
     values.push(image, sampler(image))
   }
   const material = new NodeMaterial()
@@ -45,11 +59,15 @@ function makePass(renderer, refs, source, pass) {
     ? vec4(positionLocal.xy, renderer.reversedDepthBuffer ? 0 : 1, 1)
     : vec4(positionLocal.x, positionLocal.y.negate(), 0, 1)
   material.fragmentNode = wgslFn(wgsl)(...values)
-  if (empty) material.addEventListener('dispose', () => empty.dispose())
+  if (empty || hollow) material.addEventListener('dispose', () => { empty?.dispose(); hollow?.dispose() })
   const mesh = new Mesh(new PlaneGeometry(2, 2), material)
   mesh.frustumCulled = false
   mesh.onBeforeRender = () => {
-    for (const { node, ref } of bindings) node.value = ref.value ?? empty
+    for (const { node, ref, layered } of bindings) {
+      // A field that arrives after compiling still needs its own levels before the upload.
+      if (layered && ref.value && node.value !== ref.value) prepareVolume(renderer, ref.value)
+      node.value = ref.value ?? (node.isTexture3DNode ? hollow : empty)
+    }
   }
   return mesh
 }

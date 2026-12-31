@@ -77,11 +77,15 @@ console.log(state.front, state.rain)
 | --- | ---: | --- |
 | `bearing` | 0 | Orientation of the rows and ellipses, in degrees clockwise from world −Z. Wind still follows `direction` |
 | `spacing` | 320 | Positive horizontal scale of the low cells in metres. Larger values spread the cells out |
+| `verticalScale` | 1 | Field scale from 1 to 5. Raises the bank and upper sheets and extends the view towards the horizon |
 | `development`, `streets`, `shelf` | .35, .3, 0 | Vertical growth, alignment in rows and the strength of the low bank |
 | `cirrus`, `ripples`, `stratus` | .25, 0, 0 | High fibres, patches of middle cloud and a continuous sheet that softens direct light |
+| `green` | 0 | Green cast of a deep, wet storm on its underside, the rain below it and the sky along the horizon |
 | `opening`, `shower` | absent | A break through the low bank and a finite source of rising, moist air |
 
-All six layer weights run from 0 to 1. Each optional ellipse has a centre `x, z` at cloud base at time zero. Its positive `width` across the bearing and `depth` along it are full diameters in metres. Both shapes travel with the cloud field. The simulation snapshots these settings at creation. Use the original options to reproduce a scene. The state carries the normalized layout internally.
+With scale `s`, the low bank occupies 307s to 785s metres. The middle sheet sits at 1,050s metres and high ice at 1,550s + 1,800(s − 1) metres. The [cloud flight](cloud-forms.md) uses `verticalScale: 3.45` with `spacing: 1660`, a bank from 1.06 to 2.71 km and cirrus near 9.76 km. Spacing, horizontal footprints and the boxes of individually placed clouds are explicit world dimensions. The scale leaves the weather clock and surface rain model unchanged.
+
+All seven layer weights run from 0 to 1. Each optional ellipse has a centre `x, z` at cloud base at time zero. Its positive `width` across the bearing and `depth` along it are full diameters in metres. Both shapes travel with the cloud field. The simulation snapshots these settings at creation. Use the original options to reproduce a scene. The state carries the normalized layout internally.
 
 With `shower`, `rain` sets the regional strength even when `localRain` is false. At zero strength the supply can still form a cumulus. The ground footprint drifts by 23 seconds of ground wind from the cloud source. `update(dt, eye)` samples its soft edge at the observer. Use `state.rain` for nearby particles, sound and surfaces and `state.front` for the distant curtain. A moving storm front temporarily takes precedence. Without `shower`, the existing `localRain` setting applies. The layout does not localize snowfall.
 

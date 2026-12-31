@@ -1,3 +1,4 @@
+import {finish} from '../clouds/preparation.js';
 import {solarBeam} from './solar-air.js';
 
 // Two static tables for an atmosphere with multiple scattering, after
@@ -31,17 +32,19 @@ function toGround(z,mu){
 
 // Sunlight from space to a height. Coordinates after Bruneton and Neyret
 // give the horizon the resolution it needs.
-function bakeBeam(){
+function* bakeBeam(){
   const [w,h]=airTables.beam,data=new Float32Array(4*w*h);
   for(let y=0,i=0;y<h;y++){
     const rho=y/(h-1)*reach,z=Math.sqrt(radius*radius+rho*rho)-radius;
     const near=top-z,far=rho+reach;
     for(let x=0;x<w;x++,i+=4){
+      if((x&31)===0)yield;
       const d=near+x/(w-1)*(far-near);
       const mu=d<=1e-6?1:((top-z)*(2*radius+top+z)-d*d)/(2*(radius+z)*d);
       // Rounding must not push the tangent ray into the planet.
-      const c=z>=top?[1,1,1]:solarBeam(z,Math.max(tangent(z)+1e-12,Math.min(1,mu)),48);
-      data[i]=c[0];data[i+1]=c[1];data[i+2]=c[2];data[i+3]=1;
+      if(z>=top)data[i]=data[i+1]=data[i+2]=1;
+      else solarBeam(z,Math.max(tangent(z)+1e-12,Math.min(1,mu)),48,data,i);
+      data[i+3]=1;
     }
   }
   return data;
@@ -63,18 +66,21 @@ function readBeam(data,z,mu,out){
 
 // Light of all higher orders arriving from everywhere at a point. Each
 // order is assumed isotropic, so the orders form a geometric series.
-function bakeBounce(beam){
+function* bakeBounce(beam){
   const [w,h]=airTables.bounce,data=new Float32Array(4*w*h);
   const rings=8,around=8,steps=24,air=new Float64Array(6),sun=new Float64Array(3);
+  const second=[0,0,0],again=[0,0,0],through=[1,1,1];
   for(let y=0,i=0;y<h;y++){
     const z=.001+(top-.002)*(y/(h-1))**2;
     for(let x=0;x<w;x++,i+=4){
       const s=-1+2*x/(w-1),side=Math.sqrt(Math.max(0,1-s*s));
-      const second=[0,0,0],again=[0,0,0];
+      second.fill(0);again.fill(0);
       for(let a=0;a<rings;a++)for(let b=0;b<around;b++){
+        if(b===0&&(a&1)===0)yield;
+        through.fill(1);
         const mu=-1+2*(a+.5)/rings,flat=Math.sqrt(1-mu*mu);
         const cosine=mu*s+flat*side*Math.cos(2*Math.PI*(b+.5)/around);
-        const hit=toGround(z,mu),span=hit>0?hit:toTop(z,mu),through=[1,1,1];
+        const hit=toGround(z,mu),span=hit>0?hit:toTop(z,mu);
         for(let n=0;n<steps;n++){
           const dt=span*(2*n+1)/(steps*steps),t=span*(n/steps)**2+dt*.5;
           const r=Math.sqrt((radius+z)**2+t*t+2*(radius+z)*t*mu),height=Math.max(0,r-radius);
@@ -106,9 +112,11 @@ function readBounce(data,z,s,out){
   return out;
 }
 
-export function bakeAtmosphere(){
-  const beam=bakeBeam();
-  return {beam,bounce:bakeBounce(beam)};
+export const bakeAtmosphere=()=>finish(atmosphereRows());
+export function* atmosphereRows(){
+  const beam=yield* bakeBeam();
+  const bounce=yield* bakeBounce(beam);
+  return {beam,bounce};
 }
 
 /** Radiance of the clear sky on the CPU, for checks and for metering. view

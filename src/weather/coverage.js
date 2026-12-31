@@ -1,4 +1,5 @@
-import {fillColumns} from './column.js';
+import {finish} from '../clouds/preparation.js';
+import {columnRows} from './column.js';
 
 const noiseHash = (x, y) => {
   const v = Math.sin(x * 127.1 + y * 311.7) * 43758.5453;
@@ -21,11 +22,15 @@ const noise = (x, y, period) => {
   );
 };
 let map;
-export function coverageMap(){
+export function coverageMap(prepared){
+  return map??=prepared??finish(coverageRows());
+}
+export function* coverageRows(){
   if(map)return map;
   const fieldData = new Uint8Array(512 * 512 * 4);
   for (let z = 0; z < 512; z++)
     for (let x = 0; x < 512; x++) {
+      if(x===0)yield;
       const px = (x + 0.5) * 32 - 8192,
         pz = (z + 0.5) * 32 - 8192,
         i = (z * 512 + x) * 4;
@@ -35,10 +40,11 @@ export function coverageMap(){
             noise(px * 158 / 16384 + 21, pz * 158 / 16384 + 21, 158) * 0.3),
       );
     }
-  fillColumns(fieldData,512);
+  yield* columnRows(fieldData,512);
   // Encode the footprint slope beside density so each cloud interval can shade
   // its rounded bank with the same filtered texture fetch used for its shadow.
   for (let z = 0; z < 512; z++) {
+    if((z&3)===0)yield;
     for (let x = 0; x < 512; x++) {
       const i = (z * 512 + x) * 4;
       const dx = fieldData[(z * 512 + ((x + 1) & 511)) * 4] - fieldData[(z * 512 + ((x + 511) & 511)) * 4];
@@ -47,6 +53,5 @@ export function coverageMap(){
       fieldData[i + 2] = Math.min(255, Math.max(0, 128 + dz));
     }
   }
-  map={width:512,height:512,data:fieldData};
-  return map;
+  return map??={width:512,height:512,data:fieldData};
 }

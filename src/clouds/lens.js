@@ -15,7 +15,7 @@ export function createSkyLens(){
   const rotation=new T.Matrix3(),diagonal=new T.Matrix3(),vertical=new T.Vector3();
   const projection={value:new T.Matrix3()};
   const screen={value:new T.Matrix3()},skyToWorld={value:new T.Matrix3()},correctView={value:0};
-  function aim(camera,u){
+  function aim(camera,u,allowReflection=true){
     view.projectionMatrix.copy(camera.projectionMatrix);
     const lens=view.projectionMatrix.elements;
     const fx=lens[0],fy=lens[5],skewX=lens[4],skewY=lens[1],ox=lens[8],oy=lens[9];
@@ -52,7 +52,8 @@ export function createSkyLens(){
       vertical.copy(axis);
     }
     const {x,y,z}=axis,{x:a,y:b,z:c}=vertical;
-    const reflected=c+a*shift.elements[6]+b*shift.elements[7]>0&&
+    // A placed volume can fill the lower hemisphere even at ground level.
+    const reflected=allowReflection&&c+a*shift.elements[6]+b*shift.elements[7]>0&&
       u.mode.value===0&&u.heightASL.value<cloudBase-90;
     if(reflected){
       // Reflect in the horizontal plane, then flip the second image axis
@@ -113,14 +114,7 @@ export const skyScreen=/*glsl*/`
    #endif
  }`;
 
-export const skyDisplay=/*glsl*/`
- varying vec3 skyCoord,worldRay;
- uniform sampler2D skyTexture;
- uniform vec3 horizonColor,skyAxis;
- uniform float night,haze;
- uniform int mode;
- uniform mat3 skyToWorld;
- uniform int correctView;
+export const skyStars=(panorama=false)=>/*glsl*/`
  // Evaluate pin lights at the actual screen resolution, outside the
  // moving history of the clouds. Pixel footprint controls both the
  // radius and the total energy of an unresolved point.
@@ -135,12 +129,29 @@ export const skyDisplay=/*glsl*/`
    float dsq=dot(d,d);
    float fall=(1.-smoothstep(.0064,.018,axial*axial))*(1.-smoothstep(.026,.06,dsq));
    float size=.045+.039*seed.z;
-   vec3 dx=dFdx(grid),dy=dFdy(grid);
-   float spread=size*size+.125*(dot(dx,dx)+dot(dy,dy));
+   ${panorama?`// The longitude footprint contracts towards the pole.
+   float pitch=78.*3.14159265359*pixelSize.y;
+   float spread=size*size+.125*pitch*pitch*(2.-ray.y*ray.y);`:`vec3 dx=dFdx(grid),dy=dFdy(grid);
+   float spread=size*size+.125*(dot(dx,dx)+dot(dy,dy));`}
    float k=exp2(-max(0.,dsq-axial*axial)/spread)*size*size/spread;
    float lum=seed.y*seed.y;
    return mix(vec3(.62,.78,1.),vec3(1.,.79,.52),seed.x)*k*fall*lum*lum*1.72;
  }
+ vec3 visibleStars(vec4 sky,vec3 r){
+   float clear=clamp((sky.a-2350.)/(12000.*layerScale-2350.),0.,1.)*smoothstep(.054,.26,dot(r,skyAxis));
+   float dark=1.-smoothstep(.017,.153,dot(sky.rgb,vec3(.213,.715,.072)));
+   return starlight(r)*clear*smoothstep(.67,.996,night)*dark*(1.-haze);
+ }
+`;
+export const skyDisplay=/*glsl*/`
+ varying vec3 skyCoord,worldRay;
+ uniform sampler2D skyTexture;
+ uniform vec3 horizonColor,skyAxis;
+ uniform float night,haze,layerScale;
+ uniform int mode;
+ uniform mat3 skyToWorld;
+ uniform int correctView,skyDither;
+ ${skyStars()}
  void main(){
    vec2 p=skyCoord.xy/max(.0001,skyCoord.z);
    vec4 sky=texture2D(skyTexture,p);
@@ -148,13 +159,21 @@ export const skyDisplay=/*glsl*/`
    if(night>.61&&mode==0){
      vec3 r=normalize(worldRay);
      if(correctView!=0)r=normalize(skyToWorld*skyCoord);
-     float clear=clamp((sky.a-2350.)/9650.,0.,1.)*smoothstep(.054,.26,dot(r,skyAxis));
-     float dark=1.-smoothstep(.017,.153,dot(sky.rgb,vec3(.213,.715,.072)));
-     radiance+=starlight(r)*clear*smoothstep(.67,.996,night)*dark*(1.-haze);
+     radiance+=visibleStars(sky,r);
    }
    vec2 edge=min(p,1.-p);
    if(skyCoord.z<=0.||min(edge.x,edge.y)<0.)radiance=horizonColor;
    gl_FragColor=vec4(radiance,1.);
    #include <tonemapping_fragment>
    #include <colorspace_fragment>
+   // Static interleaved gradient noise. WebGL outputs display values
+   // here. WebGPU maps its linear framebuffer later, so approximate
+   // one display code step from the local scene radiance.
+   if(skyDither>0&&mode==0){
+     float grain=fract(52.9829189*fract(dot(gl_FragCoord.xy,vec2(.06711056,.00583715))))-.5;
+     vec3 outputRGB=gl_FragColor.rgb;
+     vec3 quant=vec3(1.);
+     if(skyDither==2)quant=min(vec3(3.25),.221+outputRGB*(3.08+outputRGB));
+     gl_FragColor=vec4(max(vec3(0.),outputRGB+grain*quant*(1.12/255.)),1.);
+   }
  }`;

@@ -1,0 +1,305 @@
+import {formExtinction} from './form-light-grid.js';
+import {formMedium} from './form-medium.js';
+// The transpiler and WebGL both need statically named 3D samplers. Build
+// just the slots in use. The common case (no placements) has no form code.
+const slots=(count,emit)=>Array.from({length:count},(_,i)=>emit(i)).join('');
+
+export function formField(count,shadow=false){
+  if(!count)return '';
+  return /*glsl*/`
+uniform highp sampler3D formLightGrid;
+uniform vec4 formAtlas;
+${slots(count,i=>`${shadow?'':`uniform highp sampler3D formData${i};
+uniform highp sampler3D formBounds${i};
+uniform vec4 formGrain${i},formCells${i};
+`}uniform vec4 formCentre${i},formScale${i},formMap${i};
+uniform vec2 formTurn${i};
+`)}
+// Bearing is clockwise from -Z. Do not normalize the transformed ray:
+// the slab parameters must remain world metres under non-uniform scale.
+vec3 formLocal(vec3 p,vec2 turn,vec3 scale){
+  return vec3(dot(p.xz,turn),p.y,p.z*turn.x-p.x*turn.y)*scale;
+}
+vec2 formInterval(vec3 p,vec3 dir){
+  vec3 safe=mix(vec3(-1.),vec3(1.),step(vec3(0.),dir))/max(abs(dir),vec3(1.e-12));
+  vec3 a=-p*safe;
+  vec3 b=(vec3(1.)-p)*safe;
+  vec3 lo=min(a,b),hi=max(a,b);
+  return vec2(max(lo.x,max(lo.y,lo.z)),min(hi.x,min(hi.y,hi.z)));
+}
+vec4 formGrid(vec3 q,vec4 box){
+  vec3 cell=clamp(q*box.xyz,vec3(.5),box.xyz-.5);
+  cell.z+=box.w;
+  vec4 v=textureLod(formLightGrid,cell*formAtlas.xyz,0.);
+  return vec4((exp2(v.r*16.)-1.)/64.,v.g,v.b,(exp2(v.a*16.)-1.)/64.);
+}
+${shadow?`
+// Ground receivers see the complete column in either direction along
+// the projection, clipped at ground height.
+float formColumn(vec3 p){
+  float optical=0.;
+  ${slots(count,i=>`
+  vec3 pos${i}=formLocal(p-formCentre${i}.xyz,formTurn${i},formScale${i}.xyz)+.5;
+  vec3 dir${i}=formLocal(sunDir,formTurn${i},formScale${i}.xyz);
+  vec2 hit${i}=formInterval(pos${i},dir${i});
+  if(sunDir.y>.00001)hit${i}.x=max(hit${i}.x,-p.y/sunDir.y);
+  if(sunDir.y<-.00001)hit${i}.y=min(hit${i}.y,-p.y/sunDir.y);
+  if(hit${i}.y>hit${i}.x)optical+=formGrid(pos${i}+dir${i}*hit${i}.x,formMap${i}).x;
+  `)}
+  return optical;
+}
+`:`
+${formMedium}
+// The first part of the solar path is marched with detail. The lookup
+// starts *after* that part to avoid counting the first two samples twice.
+// Other boxes intercept the light even when the point lies outside them.
+vec4 formLighting(vec3 p,float footprint,float eye,vec4 centreWater){
+  vec4 light=vec4(0.,1.,1.,0.);
+  ${slots(count,i=>`
+  vec3 pos${i}=formLocal(p-formCentre${i}.xyz,formTurn${i},formScale${i}.xyz)+.5;
+  vec3 dir${i}=formLocal(sunDir,formTurn${i},formScale${i}.xyz);
+  vec2 hit${i}=formInterval(pos${i},dir${i});
+  vec4 sky${i}=vec4(0.,1.,1.,0.);
+  if(pos${i}.y<1.&&pos${i}.x>0.&&pos${i}.x<1.&&pos${i}.z>0.&&pos${i}.z<1.){
+    sky${i}=formGrid(pos${i},formMap${i});
+    light.a+=sky${i}.a;
+  }
+  if(hit${i}.y>max(0.,hit${i}.x)){
+    float end=max(0.,hit${i}.x);
+    vec4 farLight=vec4(0.,1.,1.,0.);
+    float variation=0.;
+    if(hit${i}.x<=0.){
+      // Reuse the primary density, then take just two more probes.
+      // The weights sum to one, with a first moment of half the chord.
+      end=min(hit${i}.y,min(297.5,3.5/length(dir${i}*formCells${i}.xyz)));
+      float mip=max(0.,log2(max(.001,footprint*128./formCells${i}.w)));
+      float startMass=centreWater.${'xyzw'[i]};
+      float mass=.08*startMass;
+      for(int tap=0;tap<2;tap++){
+        float f=tap==0?.25:.70;
+        vec3 q=pos${i}+dir${i}*(end*f);
+        vec4 block=textureLod(formBounds${i},q,0.);
+        if(block.x<.50196){
+          float profile=textureLod(formData${i},q,0.).x;
+          if(profile>.001){
+            float amount=formSample(q,formGrain${i},formScale${i}.w,profile,block,mip,eye);
+            mass+=(tap==0?.32:.60)*amount;
+          }
+        }
+      }
+      variation=min(1.,24.*abs(startMass-mass));
+      light.r+=mass*end*${formExtinction}*formCentre${i}.w;
+    }
+    if(end<hit${i}.y)farLight=formGrid(pos${i}+dir${i}*end,formMap${i});
+    // Exponentiating a filtered column underestimates transmission at
+    // a grazing boundary. Limit this correction to varying densities
+    // and partially transmitting columns. Preserve solid shadows.
+    light.r+=farLight.r*(1.-.30*variation*max(0.,1.-.25*farLight.r));
+    if(hit${i}.x<=0.){
+      light.g*=sky${i}.g;
+      light.b*=sky${i}.b;
+    }else{
+      light.g*=farLight.g;
+      light.b*=farLight.b;
+    }
+  }
+  `)}
+  return light;
+}
+// A saturated core seen from within is an even grey. Real towers are
+// stirred by dry air, so open rooms, walls and passing shreds around an
+// eye inside one. The outside view never samples this field.
+float formFold(vec3 p,bool fine,float level){
+  vec4 wide=textureLod(formNoise,p.xzy/1390.+.31,0.);
+  float wall=.64*wide.r+.36*wide.b;
+  if(fine){
+    vec4 fold=textureLod(formNoise,p.zxy/431.+.19*wide.gba,max(0.,level-1.));
+    vec4 thread=textureLod(formNoise,p.yzx/113.+.23*fold.gbr,level+.1);
+    wall+=.21*(fold.b-.46)+.1*(fold.r-.54)+.15*(thread.a-.46);
+  }
+  return wall;
+}
+float formShred(vec3 p,float level){
+  vec4 bend=textureLod(formNoise,p/610.,0.);
+  vec4 thread=textureLod(formNoise,p.yzx*vec3(2.1,1.,1.)/217.+.31*bend.rgb,level);
+  return smoothstep(.5,.78,.5*thread.a+.5*bend.b);
+}
+// A span ends at the next entry or exit, including across nested boxes.
+vec2 formEvent(float cursor,vec2 interval,vec2 state){
+  if(interval.y<=interval.x||cursor>=interval.y)return state;
+  if(cursor<interval.x)return vec2(min(state.x,interval.x),state.y);
+  return vec2(min(state.x,interval.y),state.y+1.);
+}
+`}
+`;
+}
+
+// A 2³ brick's filtered footprint fits within 1.5 sqrt(3) voxels.
+// Interpolating centre distances is bounded by the RMS corner distance,
+// with variance <= 3. Therefore sqrt(1.5² * 3 + 3) < 3.5 is sufficient.
+// The encoded field and offline tracer retain the wider 4.5-voxel guard.
+export const viewMargin=3.5;
+
+// Split at each bank and box boundary. March both media in the same
+// integral. An empty-space jump may never step past the next bank probe.
+export function formSegments(count){
+  return /*glsl*/`
+    vec2 bank=bounds.xy;
+    if(cloud<=0.&&stormTiming.y<=0.&&vortexDisc.w<=0.)bank.y=bank.x;
+    float bankRate=1./max(.0001,span);
+    float limit=groundLimit(h);
+    ${slots(count,i=>`
+    vec3 localRay${i}=formLocal(ray,formTurn${i},formScale${i}.xyz);
+    vec3 localEye${i}=formLocal(origin-formCentre${i}.xyz,formTurn${i},formScale${i}.xyz)+.5;
+    vec2 box${i}=formInterval(localEye${i},localRay${i});
+    box${i}.x=max(0.,box${i}.x);
+    box${i}.y=min(limit,box${i}.y);
+    float metres${i}=1./max(.0000001,length(localRay${i}*formCells${i}.xyz));`)}
+    // How deep the eye itself sits in a cloud, 0 outside.
+    float within=0.;
+    ${slots(count,i=>`if(box${i}.y>0.&&box${i}.x<=0.){
+      within=max(within,smoothstep(.45,.98,textureLod(formData${i},localEye${i},0.).r));
+    }
+    `)}
+    float cursor=0.;
+    // Both reduced targets use subpixel jitter. Cuts and exports set
+    // jitter to zero and keep metre-scale strides throughout.
+    float coneSpacing=jitter>0.&&jitter<1.?halfPixel*1.43:0.;
+    float qualityStep=1.+.42*max(0.,6.-float(lightSteps));
+    for(int part=0;part<${2*count+2};part++){
+      if(trans<.008)break;
+      vec2 edge=formEvent(cursor,bank,vec2(limit,0.));
+      ${slots(count,i=>`edge=formEvent(cursor,box${i},edge);
+      `)}
+      float start=cursor;
+      cursor=edge.x;
+      if(cursor<=start)break;
+      if(edge.y<=0.)continue;
+      float width=cursor-start;
+      bool inBank=start>=bank.x&&start<bank.y;
+      bool inForm=!inBank||edge.y>1.5;
+      float cell=width,nearEye=0.,samples=1.;
+      if(inBank&&layerScale<=1.){
+        float portion=sqrt((cursor-bank.x)*bankRate)-sqrt((start-bank.x)*bankRate);
+        samples=max(1.,ceil(mix(width*bankRate,portion,focus)*float(steps)));
+        cell=width/samples;
+        nearEye=.94*(1.-smoothstep(0.,170.,start));
+      }
+      float growth=2.*nearEye*cell/samples;
+      float bankStep=cell*(1.-nearEye)+.5*growth;
+      if(inBank&&layerScale>1.){
+        // Count cells in the same reciprocal coordinates used by the
+        // unsplit bank. Re-entering after a form keeps its local rate.
+        float depth=anchor+(start-bank.x);
+        samples=max(1.,ceil(width/(unit*depth*(depth+width))));
+        bankStep=projectedStride(depth,unit);
+      }
+      float bankLeft=bankStep;
+      // Keep one last step for each remaining bank cell.
+      float reserve=inBank?samples-1.:0.;
+      float frontEdge=start;
+      // Only the coarse bank cells move on in motion. The fine steps of a
+      // form have no visible pattern, and moving them would shimmer.
+      float roam=step(1.,jitter);
+      if(inBank)roam=max(roam,far);
+      if(within>0.)roam=1.;
+      float litAt=-100.,lightDepth=0.,ceiling=0.;
+      vec4 sampledLight=vec4(0.,0.,0.,-1.);
+      float denseStep=1.;
+      vec4 weighted=vec4(0.),waterSum=vec4(0.);
+      float sumWeight=0.,atLight=0.,formMass=0.;
+      ${slots(count,i=>`bool activeBox${i}=start>=box${i}.x&&start<box${i}.y;
+      `)}
+      for(int i=0;i<1536;i++){
+        if(frontEdge>=cursor||trans<.008)break;
+        float stepSize=bankLeft;
+        if(inForm){
+          float adaptive=max(qualityStep*max(1.,.08*sqrt(frontEdge)),min(14.,coneSpacing*frontEdge));
+          // A saturated interior has no moving silhouette. Take longer
+          // steps there, keeping the minimum rate at all interfaces.
+          float budget=(cursor-frontEdge)/max(1.,float(1536-i)-reserve);
+          stepSize=min(bankLeft,max(budget,max(adaptive,denseStep)));
+        }
+        stepSize=min(stepSize,cursor-frontEdge);
+        float nearby=1.-smoothstep(70.,150.,frontEdge);
+        float phase=.054+.892*fract(n+jitter*max(roam,nearby));
+        float distance=frontEdge+stepSize*phase;
+        vec4 local=vec4(0.);
+        vec4 centreWater=vec4(0.);
+        if(inForm){
+          float skip=cursor-frontEdge;
+          ${slots(count,i=>`
+          if(activeBox${i}){
+            vec3 q=localEye${i}+localRay${i}*distance;
+            vec4 block=textureLod(formBounds${i},q,0.);
+            float signedVoxels=(block.r*255.-110.)*.25;
+            float sdf=signedVoxels-${viewMargin};
+            skip=min(skip,sdf*metres${i});
+            if(sdf<0.){
+              float profile=textureLod(formData${i},q,0.).r;
+              if(profile>.091*formScale${i}.w){
+                float mip=max(0.,log2(max(.001,distance*halfPixel*128./formCells${i}.w)));
+                float water=formSample(q,formGrain${i},formScale${i}.w,profile,block,mip,nearby);
+                centreWater.${'xyzw'[i]}=water;
+                local+=water*formCentre${i}.w*vec4(1.,profile,2.*block.a-1.,max(0.,-signedVoxels));
+              }
+            }
+          }`)}
+          if(within>0.&&local.x>0.){
+            float open=within*(1.-smoothstep(420.,1250.,distance));
+            vec3 place=origin+flow+ray*distance;
+            float level=log2(1.+distance*.011);
+            float wall=smoothstep(.54,.645,formFold(place,true,level));
+            float thin=mix(1.,.0006+.015*formShred(place,level)+.4*wall*wall,open);
+            local*=thin;centreWater*=thin;
+          }
+          // Measured at a jittered point within the cell. The whole
+          // proposed wider interval lies inside the safe radius.
+          // Never average light across the gap left by a jump.
+          if(skip>stepSize&&sumWeight==0.){
+            stepSize=min(skip+stepSize*phase,min(cursor-frontEdge,bankLeft));
+            distance=frontEdge+stepSize*phase;
+          }
+        }
+        frontEdge+=stepSize;
+        // A form can split one bank interval into many short
+        // steps. Grow the next interval only after consuming this one.
+        if(inBank){
+          bankLeft-=stepSize;
+          if(bankLeft<.005){
+            reserve=max(0.,reserve-1.);
+            if(layerScale>1.)bankStep=projectedStride(anchor+(frontEdge-bank.x),unit);
+            else bankStep+=growth;
+            bankLeft=bankStep;
+          }
+        }
+        denseStep=(1.+4.*smoothstep(.65,.97,local.y))*(1.+1.6*within);
+        if(within>0.)denseStep=max(denseStep,5.*within);
+        // Outside a bank, combine up to four adjacent primary samples.
+        // Each keeps its exact Beer weight. Evaluate the light once at
+        // their opacity-weighted centre and flush at the span boundary.
+        // Bank overlaps still integrate the two sources at every step.
+        if(!inBank){
+          if(local.x>.002){
+            float opacity=1.-exp(-stepSize*local.x*${formExtinction});
+            float piece=(1.-sumWeight)*opacity;
+            weighted+=vec4(local.x,local.yzw/local.x)*piece;
+            atLight+=distance*piece;
+            sumWeight+=piece;
+            waterSum+=centreWater*piece;
+          }
+          if(i%4!=3&&frontEdge<cursor&&i<1535)continue;
+          if(sumWeight<=0.)continue;
+          float invPiece=1./sumWeight;
+          local=weighted*invPiece;
+          local.yzw*=local.x;
+          distance=atLight*invPiece;
+          nearby=1.-smoothstep(70.,150.,distance);
+          centreWater=waterSum*invPiece;
+          formMass=sumWeight;
+          sumWeight=0.;
+          weighted=vec4(0.);
+          waterSum=vec4(0.);
+          atLight=0.;
+        }`;
+}

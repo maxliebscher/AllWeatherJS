@@ -1,25 +1,27 @@
 import * as T from 'three';
-import {volumeUniforms,cloudShape,layeredShape} from './density.js';
+import {volumeUniforms,cloudShape} from './density.js';
 import {createCloudPass} from './march.js';
 import {sunlightInAir} from './light.js';
 import {bakeRain} from './curtain.js';
+import {formField} from './form-field.js';
 
 // One orthographic opacity map looking along the sunlight. The map is
 // independent of the view direction. A hill, a tree and an air sample
 // along the same sun ray receive the same occlusion.
 const halfWidth=1344;
-const inverse=1/(2*halfWidth);
 
-const shadowFragment=layered=>/*glsl*/`
+export const shadowFragment=(layered,forms=0,attenuated=false,calm=false,raised=forms>0)=>/*glsl*/`
 precision highp float;
 varying vec2 uvSky;
 uniform vec3 sunAcross,sunVertical;
 uniform int shadeTaps;
-${volumeUniforms}
-${layered?layeredShape:cloudShape}
+${forms?'uniform float shadeWidth;':''}
+${volumeUniforms(layered,raised)}
+${cloudShape(layered,raised)}
+${formField(forms,true)}
 ${bakeRain(layered)}
 void main(){
-  vec2 uv=(uvSky-.5)*${2*halfWidth}.;
+  vec2 uv=(uvSky-.5)*${forms?'shadeWidth':2*halfWidth+'.'};
   vec3 plane=sunAcross*uv.x+sunVertical*uv.y;
   // The axis is the sunlight direction, so the linear term in the shell
   // intersection is constant across the whole map.
@@ -29,11 +31,13 @@ void main(){
   float nearD=d-(heightASL-baseHeight)*(r+airRadius+baseHeight);
   float farD=d-(heightASL-topHeight)*(r+airRadius+topHeight);
   vec2 rainPath=rainAlongGround(uvSky-.5);
-  if(farD<=0.){gl_FragColor=vec4(0.,0.,rainPath);return;}
+  float extinction=cloudExtinction();
+  float thick=${forms?'formColumn(origin+plane)':'0.'};
+  if(farD<=0.${forms?'||(cloud<=0.&&stormTiming.y<=0.&&vortexDisc.w<=0.)':''}){
+    gl_FragColor=vec4(${forms?'1.-exp(-thick)':'0.'},0.,rainPath);return;
+  }
   float entry=sqrt(max(nearD,0.))-b;
   float stride=(sqrt(farD)-b-entry)/float(shadeTaps);
-  float thick=0.;
-  float extinction=cloudExtinction();
   float t=entry+.5*stride;
   for(int i=0;i<32;i++){
     if(i>=shadeTaps||thick>5.)break;
@@ -62,15 +66,16 @@ export function createCloudShadow(uniforms,{makePass,target:makeTarget}){
     cloudCentre:{value:centre},cloudStrength:{value:0},
     cloudAir:{value:new T.Color()},cloudPath:{value:0},
   };
-  const shadeTaps={value:16};
+  const shadeTaps={value:16},shadeWidth={value:2*halfWidth};
+  const offset=new T.Vector3();
   const screen=createCloudPass(scene,makePass,
-    {...uniforms,sunAcross:{value:across},sunVertical:{value:vertical},shadeTaps},shadowFragment,'shadow');
+    {...uniforms,sunAcross:{value:across},sunVertical:{value:vertical},shadeTaps,shadeWidth},shadowFragment,'shadow');
   let frames=0,writes=0,cover=0,lastSnow=0,lastFront=0,lastSunset=0,lastTime=-1,previousNoise=null,previousWeather=null;
   return {
     uniforms:shared,
     invalidate(){previousNoise=null},
     release(){target.dispose();previousNoise=null},
-    draw(renderer,quality){
+    draw(renderer,quality,forms=0,raised=forms>0){
       const size=quality==='high'?384:quality==='low'?144:256;
       const {origin,sunDir,skyAxis,cloud,flow,clock,snowfall,night,rainFront}=uniforms;
       frames++;
@@ -114,6 +119,18 @@ export function createCloudShadow(uniforms,{makePass,target:makeTarget}){
         across.set(Math.abs(sun.x)<.75?1:0,0,Math.abs(sun.x)<.75?0:1).projectOnPlane(sun);
       }
       across.normalize();vertical.crossVectors(sun,across).normalize();
+      // Include kilometre-scale placements on the same receiver map.
+      // Keep the rain mask's independent axes and physical size intact.
+      let radius=halfWidth;
+      for(let i=0;i<forms;i++){
+        const c=uniforms['formCentre'+i].value,k=uniforms['formScale'+i].value;
+        offset.set(c.x,c.y,c.z).sub(centre);
+        const projected=Math.max(Math.abs(offset.dot(across)),Math.abs(offset.dot(vertical)));
+        const hull=.5*Math.hypot(1/k.x,1/k.y,1/k.z);
+        radius=Math.max(radius,(projected+hull)/.85);
+      }
+      shadeWidth.value=2*radius;
+      const inverse=1/shadeWidth.value;
       shared.cloudAxisU.value.copy(across).multiplyScalar(inverse);
       shared.cloudAxisV.value.copy(vertical).multiplyScalar(inverse);
       // A low sun crosses a much longer diagonal inside the bank.
@@ -122,7 +139,7 @@ export function createCloudShadow(uniforms,{makePass,target:makeTarget}){
         :quality==='low'?10+Math.round(4*diagonal):17+Math.round(10*diagonal);
       lastFlow.copy(flow.value);cover=cloud.value;lastTime=clock.value;lastSnow=snowfall.value;lastFront=rainFront.value;
       target.setSize(size,size);
-      screen.select(uniforms.strata.value.w>0);
+      screen.select(uniforms.strata.value.w>0,forms,false,false,raised);
       renderer.setRenderTarget(target);renderer.render(scene,camera);
       writes++;
       previousNoise=uniforms.cloudNoise.value;

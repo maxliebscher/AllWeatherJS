@@ -1,6 +1,9 @@
-import {bakeSky} from './clouds/bake.js';
+import {coverageMap} from './weather/coverage.js';
+import {rememberLevels} from './gpu/volume.js';
+import {bakeInWorker,inSlices} from './clouds/preparation.js';
+import {skyRows,airRows,grainRows,joinSky} from './clouds/bake.js';
 import {airSize} from './weather/solar-air.js';
-import {airTables,bakeAtmosphere} from './weather/atmosphere.js';
+import {airTables,atmosphereRows} from './weather/atmosphere.js';
 import {volumeWidth} from './clouds/noise.js';
 
 // The arrays can be cached or distributed by the host. Textures, in
@@ -22,25 +25,21 @@ let tables;
 // Static tables for createWeatherSky({atmosphere}). The same for any
 // weather, hour, place and renderer.
 export function prepareAtmosphere({worker=true}={}){
-  if(!worker||typeof Worker==='undefined')return Promise.resolve().then(bakeAtmosphere);
-  if(!tables){
-    tables=new Promise((resolve,reject)=>{
-      const job=new Worker(new URL('./clouds/atmosphere-worker.js',import.meta.url),{type:'module'});
-      job.onmessage=e=>{job.terminate();resolve(e.data)};
-      job.onerror=e=>{job.terminate();reject(new Error(e.message||'Atmosphere worker unavailable'))};
-    }).catch(()=>bakeAtmosphere());
-  }
-  return tables;
+  if(!worker||typeof Worker==='undefined')return inSlices(atmosphereRows());
+  return tables??=bakeInWorker(
+    ()=>new Worker(new URL('./clouds/atmosphere-worker.js',import.meta.url),{type:'module'}),atmosphereRows);
 }
+
 let task;
+function unpack({fields,levels,coverage}){
+  coverageMap(coverage);
+  rememberLevels(levels);
+  return fields;
+}
 export function prepareSky({worker=true}={}){
-  if(!worker||typeof Worker==='undefined')return Promise.resolve().then(bakeSky);
-  if(!task){
-    task=new Promise((resolve,reject)=>{
-      const job=new Worker(new URL('./clouds/bake-worker.js',import.meta.url),{type:'module'});
-      job.onmessage=e=>{job.terminate();resolve(e.data)};
-      job.onerror=e=>{job.terminate();reject(new Error(e.message||'Sky worker unavailable'))};
-    }).catch(()=>bakeSky());
-  }
-  return task;
+  if(!worker||typeof Worker==='undefined')return inSlices(skyRows()).then(unpack);
+  return task??=Promise.all([
+    bakeInWorker(()=>new Worker(new URL('./clouds/bake-worker.js',import.meta.url),{type:'module',name:'air'}),airRows),
+    bakeInWorker(()=>new Worker(new URL('./clouds/bake-worker.js',import.meta.url),{type:'module',name:'grain'}),grainRows)
+  ]).then(([air,levels])=>unpack(joinSky(air,levels)));
 }

@@ -2,9 +2,9 @@
 // the light march and the shadow map. All coordinates here are in metres.
 // strata = development, alignment, shelf strength, relative spatial frequency
 // aloft  = across.xz, cirrus, altocumulus
-export const layers=/*glsl*/`
+export const layers=raised=>/*glsl*/`
 uniform vec4 strata,aloft,drySlot,showerCell;
-uniform float midCover;
+uniform float midCover,greenCast;
 vec2 layerAxes(vec2 p){
   return vec2(dot(p,aloft.xy),p.x*aloft.y-p.y*aloft.x);
 }
@@ -16,7 +16,9 @@ float showerSource(vec2 p){
   return 1.-smoothstep(.16,1.,dot(q,q));
 }
 float cloudVolume(vec3 p,float h,float level,bool fine,float swell){
-  if(h<0.||h>1.||cloud<.001)return 0.;
+  // Without a shelf the foot cannot reach the first 4% (bounds below).
+  if(h<(strata.z>0.?0.:.04)||h>1.||cloud<.001)return 0.;
+  float stretch=1.-1./layerScale;
   float growth=strata.x,rows=strata.y,bank=strata.z;
   vec3 adv=p+flow+fieldBias;
   vec2 lane=layerAxes(adv.xz)*strata.w;
@@ -25,22 +27,35 @@ float cloudVolume(vec3 p,float h,float level,bool fine,float swell){
   float shear=(air.g-.5)*113.+h*(updraft.x+54.);
   float across=lane.x+shear;
   float along=lane.y+74.*(air.r-.5)+h*updraft.z;
-  float height=h*layerDepth;
+  float height=h*(layerDepth/layerScale);
   vec3 q=vec3(across,along,height+flow.y);
   vec2 bend=cloudGrain(q*vec3(.00089,.00052,.00063)+.17,0.);
   float belt=rows*(bend.g-.5);
   q+=vec3(bend.r-.49,bend.g-.5,0.)*51.;
-  // The footprint persists up the column. Its condensation level has
-  // little relief. Above it, distinct turrets expand at unequal rates.
-  vec2 roots=cloudGrain(vec3(q.xy*vec2(.00061,.00067-.00017*rows),.267+flow.y*.0008),level*.55);
+  // As the field grows taller its feeding column tilts less than
+  // its billows. Keep the raised crowns attached to their own base.
+  vec2 stem=mix(q.xy,lane,.77*stretch);
+  vec2 roots=cloudGrain(vec3(stem*vec2(.00061,.00067-.00017*rows),.267+flow.y*.0008),level*.55);
   float moisture=.57*(roots.g-.49)+.44*(roots.r-.47)+.25*(air.g-.49)+.31*belt;
   float supply=moisture+.69*(cloud-.43);
   float base=.127+.043*(bend.g-.49)+.029*(air.r-.48);
   float tower=.051+growth*.177+(.143+1.23*growth)*max(0.,moisture);
   float u=(h-base)/max(.08,tower);
+  // Even the largest RG8 billow and erosion cannot bridge these gaps.
+  // Maximum relief is .2972. It lifts the foot by .0203, with another
+  // .0227 from the shred term and .008 from the condensation ramp.
+  float core=supply-.118+.088*u-.251*u*u;
+  float dry=(1.-bank)*(1.-smoothstep(-.052,.124,core));
+  float erosion=stretch*(.004+.103*h-.175*(roots.g-.5)+.08*(bend.g-air.g)+.083*dry);
+  float reliefGain=(.54+.89*h)*(1.-.29*stretch);
+  // A remnant adds at most .1275 + .31*bank before evaporation.
+  // Subtracting erosion adds at most .1635*stretch back to it.
+  bool scudPossible=drySlot.z>0.&&.13+.31*bank+swell-.5*stretch>=-.11;
+  if(bank<=0.&&showerCell.z<=0.&&
+     (h<base-.051||(!scudPossible&&core+swell-erosion+.298*reliefGain<-.11)))return 0.;
   vec2 heads=cloudGrain(q*vec3(.00211,.00187,.00247)+vec3(.47,.13,.61),level*.83);
   float relief=.36*(heads.r-.48)+.22*(heads.g-.5);
-  float mass=supply-.118+relief*(.54+.89*h)+.088*u-.251*u*u;
+  float mass=core+relief*reliefGain;
   float foot=h-base+.068*relief;
   float feed=0.;
   float reach=0.;
@@ -92,41 +107,60 @@ float cloudVolume(vec3 p,float h,float level,bool fine,float swell){
     // Sloping dry air cuts through the whole bank. Its broken rim
     // filters the actual sunlight rays, including those hitting terrain.
     vec2 gap=cellPoint(p.xz,drySlot);
+    // Keep an open corridor under a high broken ceiling. The tilted
+    // edges still cast shadows into the gap.
+    float gapCore=dot(gap,gap);
     gap.y-=(h-.16)*layerDepth*2.35*drySlot.w;
     gap.x+=.52*(bend.g-.5)+.56*(air.r-.5);
     gap.y+=.84*(bend.r-.5)+.43*(air.g-.5)-.27*gap.x;
     float ragged=1.15*(bend.r-.47)+.78*(heads.g-.49)+.54*(air.g-.52);
     float opening=1.-smoothstep(.04,1.71,dot(gap,gap)+ragged);
-    mass-=opening*(.379+.21*growth);
-    if(opening>.0){
+    opening=max(opening,(1.-smoothstep(.24,1.08,gapCore))*stretch);
+    mass-=opening*(.379+.21*growth+.32*stretch);
+    if(opening>.0&&scudPossible){
       // Narrow streamers crossing an opening split the sunlight below.
       vec2 scud=cloudGrain(q*vec3(.00317,.00123,.00536)+.41,.4+level*.38);
       float rift=.37*(scud.g-.48)+.19*(scud.r-.51)+.25*(bend.g-.5);
       float remnant=rift+.027-1.42*abs(h-.285-.089*(heads.r-.5))-.31*(1.-bank);
-      mass=max(mass,remnant-.36*(1.-opening));
+      mass=max(mass,remnant-.36*(1.-opening)-.67*stretch);
     }
   }
+  mass-=erosion;
   mass+=swell-.51*(1.-smoothstep(.0,.21,cloud));
   if(mass<-.11||foot<-.032)return 0.;
-  if(fine){
+  // At worst the shred removes .1922 * 1.65 from mass and .1922 * .33
+  // from the foot. Skip it where both ramps will remain saturated.
+  if(fine&&level<4.6&&(mass<.447||foot<.109)){
     // Erode lobes in a separate, advected coordinate frame. Thin
     // edges fray, while the undersides of small fair cells stay flat.
     vec3 fold=q+vec3(heads.g,heads.r,bend.g)*46.;
-    vec2 grit=cloudGrain(fold/202.+.19,level*.64+.05);
+    vec2 grit=cloudGrain(fold/202.+.19,${raised?'max(level*.64+.05,level*1.83-2.31)':'level*.64+.05'});
     vec2 eddy=cloudGrain((fold.zxy+12.*grit.g+flow.zxy*.067)/69.,level+.16);
-    float shred=.17*(grit.r-.47)+.098*(grit.g-.5)+.086*(eddy.r-.48)+.044*(eddy.g-.5);
-    mass+=shred*(.84+.81*h-.26*bank);
+    float grain=.086*(eddy.r-.48)+.044*(eddy.g-.5);
+    float shred=.17*(grit.r-.47)+.098*(grit.g-.5)+grain${raised?'*(.32+.68*smoothstep(-.03,.12,mass))':''};
+    mass+=shred*(.84+.81*h-.26*bank-.196*stretch);
+    mass+=stretch*(.008+.11*shred);
     foot+=shred*(.11+.22*bank);
   }
-  return smoothstep(-.019,.129,mass)*smoothstep(-.008,.022+.023*bank,foot)*(1.-smoothstep(.88,1.,h));
+  return ${raised?'smoothstep(-.011,.115-.028*stretch,mass)':'smoothstep(-.019,.129,mass)'}*smoothstep(-.008,.022+.023*bank,foot)*(1.-smoothstep(.88,1.,h));
 }
 `;
 
 // Two thin, independently drifting layers above the marched volume.
 // The projected filter footprint widens on grazing rays and small targets.
 export const upperLayers=/*glsl*/`
-vec3 upperSky(vec3 background,vec3 ray,float h,float mu,float pixelAngle){
-  if(h<=.0||heightASL>=1550.)return background;
+// RGB is premultiplied light, W is the fraction transmitted. A sample
+// can be in front of both sheets, between them or behind both.
+mat4 upperSky(vec3 background,vec3 ray,float rise,float mu,float pixelAngle){
+  vec4 iceLight=vec4(0.,0.,0.,1.),midLight=iceLight;
+  float stretch=1.-1./layerScale;
+  // Stretch the ice deck further than the middle layer. Preserve the
+  // angular scale of its wind streaks while breaking up parallel lines.
+  float middle=1050.*layerScale;
+  float iceHeight=1550.*layerScale+1800.*max(0.,layerScale-1.);
+  if((rise<=0.&&heightASL<=middle)||(rise>=0.&&heightASL>=iceHeight))
+    return mat4(vec4(background,1.),iceLight,midLight,vec4(1.e7));
+  float h=abs(rise);
   float elevation=dot(solarDir,skyAxis);
   float facing=max(.0,mu);
   float daylight=smoothstep(-.144,.057,elevation);
@@ -138,7 +172,7 @@ vec3 upperSky(vec3 background,vec3 ray,float h,float mu,float pixelAngle){
   float bright=pow(facing,38.);
   float gold=pow(facing,16.)*exp(-h*8.6);
   vec3 col=background;
-  col+=vec3(.057,.129,.19)*daylight*(1.-dusk)*(.48+1.21*low);
+  col+=vec3(.057,.129,.19)*(1.-stretch)*daylight*(1.-dusk)*(.48+1.21*low);
   float veilLight=clamp(.24*aloft.z+.63*haze,.0,.55)*daylight;
   col=mix(col,vec3(.38,.47,.588)+vec3(.73,.65,.56)*bright,veilLight);
   // The upper layer sees the sun after it has left the lower bank.
@@ -158,24 +192,33 @@ vec3 upperSky(vec3 background,vec3 ray,float h,float mu,float pixelAngle){
   rose=mix(rose,vec3(.584,.069,.178)*(.54+1.8*low),blueHour);
   rose=mix(rose,vec3(1.17,.668,.394)+vec3(.429,.169,.034)*bright,inside*.76);
   float filterWidth=clamp(pixelAngle*128.,.13,1.6);
-  if(aloft.z>.0){
-    float distance=airRoots(heightASL,h,1550.).y;
-    vec2 uv=layerAxes(origin.xz+ray.xz*distance+flow.xz*2.37);
+  float iceAt=1.e7,midAt=1.e7;
+  if(aloft.z>.0)iceAt=sheetDistance(rise,iceHeight);
+  if(iceAt>0.&&iceAt<1.e7){
+    float distance=iceAt;
+    vec2 uv=layerAxes(origin.xz+ray.xz*distance+flow.xz*2.37)*(1550./iceHeight);
     vec3 warp=vec3(uv*.000106,flow.y*.00024+.137);
     vec2 bend=cloudGrain(warp,0.);
-    vec3 fibre=vec3(uv.x*.00061,uv.y*.000169,warp.z+.074*bend.g);
+    vec3 fibre=vec3(uv.x*.00061,uv.y*(.000169+.000115*stretch),warp.z+.074*bend.g);
     fibre.x+=.26*bend.g+.16*bend.r;
+    fibre.y+=stretch*(.2*bend.r+.17*bend.g);
+    fibre.z+=stretch*(.32*bend.g+.12*bend.r);
     vec2 longWave=cloudGrain(fibre,.12);
     float blur=clamp(log2(1.+distance*filterWidth*.0011),.01,2.7);
-    vec2 wisp=cloudGrain(fibre*vec3(4.1,1.82,2.33)+.04*longWave.g,blur*.69);
+    vec3 brush=fibre*vec3(4.1+2.6*stretch,1.82+2.8*stretch,2.33)+(.04+.29*stretch)*longWave.g;
+    vec2 wisp=cloudGrain(brush,blur*(.69-.57*stretch));
     float veil=.33*bend.g+.41*longWave.g+.18*wisp.g+.08*wisp.r;
+    veil+=stretch*(.137*(wisp.g-longWave.g)+.12*(wisp.r-longWave.g)+.01);
+    veil+=stretch*(.32*(bend.r-.54)+.21*(longWave.r-.55));
     float ice=smoothstep(.57-.23*aloft.z,.81-.12*aloft.z,veil);
     vec3 lit=mix(silver+vec3(.43,.4,.32)*bright*daylight,rose,warmth);
-    col=mix(col,lit,ice*aloft.z*(.33+.36*bend.g)*smoothstep(.016,.17,h));
-  }
-  if((aloft.w>.0||midCover>.0)&&heightASL<1050.){
-    float distance=airRoots(heightASL,h,1050.).y;
-    vec2 uv=layerAxes(origin.xz+ray.xz*distance+flow.xz*1.52);
+    float opacity=ice*aloft.z*(.33+.36*bend.g)*smoothstep(.016,.17,h);
+    iceLight=vec4(lit*opacity,1.-opacity);
+  }else iceAt=1.e7;
+  if(aloft.w>.0||midCover>.0)midAt=sheetDistance(rise,middle);
+  if(midAt>0.&&midAt<1.e7){
+    float distance=midAt;
+    vec2 uv=layerAxes(origin.xz+ray.xz*distance+flow.xz*1.52)/layerScale;
     vec3 band=vec3(uv.x*.00036,uv.y*.000185,.61+flow.y*.00037);
     vec2 curl=cloudGrain(band,0.);
     vec2 warp=cloudGrain(band*2.7+.17*curl.r,0.);
@@ -197,7 +240,7 @@ vec3 upperSky(vec3 background,vec3 ray,float h,float mu,float pixelAngle){
     float fire=smoothstep(.27,.96,low*.56+.53*highLight+.77*(warp.g-.58)-h*.61+.11*grain.g+.23*blueHour);
     lit=mix(lit,mix(shade,ember,fire),dusk);
     float cover=lay*aloft.w*.96*smoothstep(.009,.108,h);
-    col=mix(col,lit,cover);
+    midLight=vec4(lit*cover,1.-cover);
     if(midCover>.0){
       // When cells merge, a broader, flatter sheet obscures the blue
       // gaps. Its underside receives diffuse light from the whole vault.
@@ -209,19 +252,36 @@ vec3 upperSky(vec3 background,vec3 ray,float h,float mu,float pixelAngle){
       grey+=vec3(.68,.638,.53)*pow(facing,14.)*(.46+.87*rim);
       grey=mix(grey,grey*vec3(1.,.72,.69)+.089*rose,.73*dusk);
       vec3 sheet=grey*daylight+vec3(.012,.017,.041)*night;
-      col=mix(col,sheet,layer*midCover);
+      midLight=mix(midLight,vec4(sheet,0.),layer*midCover);
     }
-  }
+  }else midAt=1.e7;
+  vec4 first=midLight,last=iceLight;
+  if(iceAt<midAt){first=iceLight;last=midLight;}
+  vec4 both=vec4(first.rgb+first.a*last.rgb,first.a*last.a);
+  vec4 distances=vec4(min(iceAt,midAt),max(iceAt,midAt),0.,0.);
+  if(rise<0.)return mat4(vec4(background*both.a+both.rgb,1.),first,both,distances);
+  col=mix(col,background,min(1.,stretch*1.5)*(1.-smoothstep(.0,.118,h)));
+  col=col*both.a+both.rgb;
   // At grazing sun angles the long path through the lower air filters
   // the bright, forward-facing part of the upper sky much more strongly.
   float pathLight=smoothstep(-.045,.017,elevation)*(1.-smoothstep(.064,.163,elevation));
-  float glare=pathLight*reach*exp(-h*4.6);
+  // Below the horizon the ray returns before any of this. From a raised
+  // eye those rays are in view, so bring these terms in from zero.
+  float open=mix(1.,smoothstep(0.,.118,h),min(1.,stretch*1.5));
+  float glare=pathLight*reach*exp(-h*4.6)*open;
   col*=exp(-vec3(.49,1.54,2.67)*glare);
-  col+=pathLight*pow(facing,732.)*vec3(2.8,.672,.071);
+  col+=open*pathLight*pow(facing,732.)*vec3(2.8,.672,.071);
+  if(greenCast>0.){
+    // Sunlight that has crossed kilometres of water and ice keeps its
+    // green. It fills the gap between the storm and the horizon.
+    float grey=dot(col,vec3(.25,.6,.15));
+    vec3 murk=grey*vec3(.86,1.06,.83)*(.78+.2*low);
+    col=mix(col,murk,greenCast*daylight*(1.-.55*smoothstep(.12,.7,h)));
+  }
   float moisture=strata.z*smoothstep(.37,.69,cloud);
   float path=moisture*(1.-smoothstep(.10,.39,h));
   vec3 hazeColour=mix(vec3(.17,.218,.268),vec3(.481,.238,.14),dusk*reach);
   col=mix(col,hazeColour*daylight+vec3(.013,.023,.042)*night,.79*path);
-  return col;
+  return mat4(vec4(col,1.),first,both,distances);
 }
 `;

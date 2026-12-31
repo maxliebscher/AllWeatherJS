@@ -117,6 +117,7 @@ vec4 localShower(vec3 ray,float h,float mu,float reach){
   mist=mix(mist,warm,dusk*lit);
   mist*=1.-.31*smoothstep(.16,1.12,altitude);
   mist+=vec3(.165,.173,.18)*midCover*daylight*(.96-.42*altitude);
+  mist*=mix(vec3(1.),vec3(.8,1.13,.86),greenCast);
   mist*=1.-.94*night;
   return vec4(mist,wet);
 }

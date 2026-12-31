@@ -16,7 +16,7 @@ const sky = await createWeatherSky({
 
 Use a Three.js scene and a perspective camera in metres with +Y up. A WebGL renderer needs WebGL 2 and `EXT_color_buffer_float`. A WebGPU renderer needs a real WebGPU backend. See the [native renderer guide](webgpu.md) for node materials, camera changes and depth configuration.
 
-`prepareSky()` is optional. Calling it before the scene is ready lets the application overlap sky preparation with asset work. It returns a promise for the daylight and density byte arrays. A module worker does the baking where available. If worker creation fails the package retries on the main thread. `prepareSky({worker:false})` bakes on the calling thread, including under Node. This can take a noticeable fraction of a second. Treat the results as immutable and keep the original buffers attached when sharing them. Each sky owns its textures.
+`prepareSky()` is optional. Calling it before the scene is ready lets the application overlap sky preparation with asset work. It returns a promise for the daylight and density byte arrays. The bake also prepares coverage and the noise mip chain. A module worker runs the kernels where available. If it fails, or with `prepareSky({worker:false})`, the calling thread runs short batches and yields between them. The atmosphere and shared cloud detail bakes use the same scheduler. Treat the results as immutable and keep the original buffers attached when sharing them. Each sky owns its textures.
 
 An ESM-aware bundler needs to resolve worker and audio URLs relative to their source files. When developing against an installed package in Vite, add `optimizeDeps: { exclude: ['allweatherjs'] }` if dependency prebundling changes those relative URLs. For a strict content security policy, permit same-origin module workers or supply the fields yourself. See [sound](sound.md) for the audio worklet.
 
@@ -56,15 +56,25 @@ depth reconstruction for its own projection. The shader string binds no textures
 | medium | 432 | 48 | 5 | 256 |
 | high | 768 | 76 | 6 | 384 |
 
-The width follows the actual projection. Ultra-wide views reduce the height to limit total work. A fresh view traces the full target at 1.5 times the nominal steps. Coherent motion uses a smaller, offset tracing viewport and reprojects the previous radiance using cloud distance, wind and camera motion. Repeating an unchanged state and camera reuses the result. Inspect `sky.stats()` for target dimensions, samples, shadow writes and history counters. The caps are independent of canvas pixel ratio.
+The width follows the actual projection. Ultra-wide views reduce the height to limit total work. A fresh view traces the full target at 1.5 times the nominal steps. Coherent motion traces half the width and height with a subpixel offset and reprojects the previous radiance using cloud distance, wind and camera motion. A translation of 6 m normally starts a fresh view. With a raised cloudscape, the limit increases to `6 + 12 × (verticalScale − 1)` metres per update. Between 6 m and that limit a coherent move traces 60% of each dimension with the fresh view's step count and rejects history more strongly across depth changes.
+
+Repeating an unchanged state and camera reuses the result. Inspect `sky.stats()` for target dimensions, samples, shadow writes and history counters. The caps are independent of canvas pixel ratio.
 
 Three half-float RGBA images hold the current trace and two alternating resolved frames. At 1365 × 768 these colour targets alone occupy about 24 MiB. Additional memory includes the density volume, field map, daylight table, shadow atlas, shader programs and renderer overhead. Test the most expensive weather and the first frame after a cut on the actual device.
 
 ### Optional cloud layers
 
-Pass a [cloudscape](weather.md#cloud-layers-and-showers) to the weather controller. The sky reads it from the usual `sky.update(state)` call. The low cloud is a volume shared by the view, sunlight and shadow atlas. The middle layer at 1,050 m and high fibres at 1,550 m are thin, independently drifting shells. Their coverage and dusk colours are approximations for views below them. The upper sheet attenuates direct lighting globally. Only the low volume casts detailed shadows.
+Pass a [cloudscape](weather.md#cloud-layers-and-showers) to the weather controller. The sky reads it from the usual `sky.update(state)` call. The low cloud is a volume shared by the view, sunlight and shadow atlas. The middle layer and high fibres are thin, independently drifting shells at 1,050 m and 1,550 m by default. Set `cloudscape.verticalScale` to raise the field for a long view. Their colours and coverage are approximate. They are ordered by ray distance from either side. The upper sheet attenuates direct lighting globally. The low volume and individually placed forms cast detailed shadows.
 
 `sky.stats().layers` reports three layers for that layout and two for the original sky. The first use of either layout compiles its own trace and shadow shaders. The two share the render targets above. Changing layout clears the history so earlier clouds cannot bleed into a new scene. A shower uses the same shadow atlas for the distant rain path. Its rainbow follows the antisolar direction and fades with the visible droplet column.
+
+### Single clouds and environment maps
+
+Use `prepareCloudForm(kind)` and `sky.setCloudForms(placements)` to add up to four local volumes to either layout. They march with adaptive metre-scale steps and two detailed sunlight probes followed by a cached column. The table above gives the ordinary bank budgets. `sky.stats().cloudForms` counts active placements separately. After a sun change, continue updating while `sky.stats().formLighting.pending` is nonzero. The default lighting is analytic. Pass `cloudFormLighting: 'neural'` at creation to opt into learned indirect light for the forms.
+
+For interactive loading, use `await sky.prepareCloudForms(placements, state.night > .7 ? state.moon : state.sun)` to build support and the first light grid in batches. The next update publishes the prepared set. See [cloud forms and HDR](cloud-forms.md) for lifecycle and costs.
+
+After `sky.update(state)`, `await sky.exportHDR({ width: 4096 })` returns the linear sky in Radiance RGBE format. The final canvas uses static spatial dither to break up quantisation bands. Reflections, host render targets and the linear export remain undithered.
 
 ## Lighting geometry
 

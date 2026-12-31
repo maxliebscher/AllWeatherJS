@@ -72,12 +72,16 @@ test('layers without a shower preserve rain, wind and the calendar while diffusi
 test('invalid cloud dimensions, layer weights and wind axes fail before drawing',()=>{
   for(const cloudscape of [{shower:{}},{opening:{...shower,depth:0}},
     {spacing:Number.MIN_VALUE},{shower:{...shower,x:1e60}},{opening:{...shower,width:1e-40}},
-    {development:1.1},{ripples:-.1},{bearing:NaN},{shelf:Infinity},{streets:'1'},{stratus:2},{spacing:0}]){
+    {verticalScale:.99},{verticalScale:5.1},{verticalScale:NaN},{verticalScale:'2'},
+    {development:1.1},{ripples:-.1},{bearing:NaN},{shelf:Infinity},{streets:'1'},{stratus:2},{green:-1},{spacing:0}]){
     assert.throws(()=>createWeather({cloudscape}),RangeError);
   }
   assert.throws(()=>createWeather({cloudscape:'shelf'}),TypeError);
   const spec={shower:{...shower}};
   const s=createWeather({cloudscape:spec}).state;
+  assert.equal(s.cloudscape.verticalScale,1);
+  assert.equal(s.cloudscape.green,0);
+  assert.equal(createWeather({cloudscape:{verticalScale:5}}).state.cloudscape.verticalScale,5);
   spec.shower.z=0;
   assert.equal(s.cloudscape.shower.z,shower.z);
 });

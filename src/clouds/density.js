@@ -9,8 +9,13 @@ export const airRadius=42000;
 export const cloudDepth=478;
 export const cloudTop=cloudBase+cloudDepth;
 
-export function volumeForRadius(radius){
+// raised: the bank is taller than the ordinary one or shares the sky with
+// placed forms. Rays then run much further through it.
+export function volumeForRadius(radius,layered=false,raised=layered){
   if(!Number.isFinite(radius)||radius<1)throw new RangeError('Atmosphere radius must be positive');
+  const heights=layered?'uniform float layerScale,airRadius,baseHeight,layerDepth,topHeight;':`
+const float layerScale=1.,airRadius=${radius.toFixed(5)},baseHeight=${cloudBase}.0,layerDepth=${cloudDepth}.0;
+const float topHeight=baseHeight+layerDepth;`;
   return /*glsl*/`
 uniform highp sampler3D cloudNoise;
 uniform sampler2D weatherFieldMap;
@@ -26,8 +31,7 @@ uniform float heightASL,cloud,night,haze,sunset,clearDay,rainfall,snowfall,clock
 uniform float rainFront,airSpeed;
 uniform vec4 vortexDisc,vortexTurn;
 const vec3 fieldBias=vec3(${fieldOffset});
-const float airRadius=${radius.toFixed(5)},baseHeight=${cloudBase}.0,layerDepth=${cloudDepth}.0;
-const float topHeight=baseHeight+layerDepth;
+${heights}
 ${stormFieldGLSL}
 vec2 cloudGrain(vec3 uv,float level){
   return textureLod(cloudNoise,uv,level).rg;
@@ -49,15 +53,29 @@ vec2 airRoots(float alt,float cosine,float shell){
   float root=sqrt(det);
   return vec2(-b-root,-b+root);
 }
-// First connected volume segment. Preserve upward, tangent and descending
-// views, including a camera inside the layer or above the highest tower.
-vec2 cloudRange(float alt,float cosine,float limit){
+// A sheet is seen on the outgoing branch from below, and on the
+// incoming branch from above. Ignore the far side of the planet.
+float sheetDistance(float cosine,float shell){
+  if(cosine>0.&&heightASL<shell)return airRoots(heightASL,cosine,shell).y;
+  if(cosine<0.&&heightASL>shell)return airRoots(heightASL,cosine,shell).x;
+  return -1.;
+}
+${raised?`// The ground plane can cut a grazing ray beyond the second crossing of
+// the cloud base. Keep both pieces in that case. Once the second one is
+// below ground, shorten the empty tail gradually to keep LOD continuous.`:
+`// First connected volume segment. Preserve upward, tangent and descending
+// views, including a camera inside the layer or above the highest tower.`}
+vec3 cloudRange(float alt,float cosine,float limit){
   vec2 outer=airRoots(alt,cosine,topHeight);
   vec2 inner=airRoots(alt,cosine,baseHeight);
   float start=max(0.,outer.x),end=min(limit,outer.y);
-  if(inner.x>start)end=min(end,inner.x);
+  float fullEnd=end;
+  if(inner.x>start)${raised?`{
+    float tail=smoothstep(end,end+max(1.,end-start),inner.y);
+    end=mix(end,min(end,inner.x),tail);
+  }`:'end=min(end,inner.x);'}
   else if(inner.y>start)start=inner.y;
-  return vec2(start,end);
+  return vec3(start,end,fullEnd);
 }
 float cloudLevel(float d,float cosine,float altitude){
   float r=airRadius+altitude;
@@ -66,15 +84,17 @@ float cloudLevel(float d,float cosine,float altitude){
   return (altitude+rise-baseHeight)/layerDepth;
 }
 float cloudExtinction(){
-  return .045*(1.+.21*smoothstep(.43,.93,cloud));
+  return (.045/layerScale)*(1.+.21*smoothstep(.43,.93,cloud));
 }
 `;
 
 }
 
-export const volumeUniforms=volumeForRadius(airRadius);
+const ordinary=volumeForRadius(airRadius),broken=volumeForRadius(airRadius,false,true),
+  tall=volumeForRadius(airRadius,true);
+export const volumeUniforms=(layered,raised)=>raised?layered?tall:broken:ordinary;
 
-const convection=/*glsl*/`
+const convection=raised=>/*glsl*/`
 // The top billows drift across the column faster than the nearly flat
 // condensation base. Low and high frequency erosion advance independently.
 float cloudVolume(vec3 p,float h,float level,bool fine,float swell){
@@ -156,24 +176,24 @@ float cloudVolume(vec3 p,float h,float level,bool fine,float swell){
     base+=stormTiming.y*ragged*max(line,smoothstep(-.04,.15,roll));
   }
   if(mass<-.17)return 0.;
-  if(fine){
+  if(fine${raised?'&&level<5.':''}){
     vec3 fold=q+(billow.g-.45)*92.*vec3(1.,-.7,.45);
-    vec2 grit=cloudGrain((fold.yzx+flow.yzx*.09)/345.+vec3(.26,.205,.05),level*.55+.08);
+    vec2 grit=cloudGrain((fold.yzx+flow.yzx*.09)/345.+vec3(.26,.205,.05),${raised?'max(level*.55+.08,1.9*level-3.46)':'level*.55+.08'});
     vec2 fray=cloudGrain((fold.zxy+flow.zxy*.19+28.*(grit.g-.48))/94.+vec3(.03,.61,.205),level*.96+.24);
     float erosion=(grit.r-.49)*.202+.095*(grit.g-.5);
     // Curl shreds along the edge without drilling holes in dense interiors.
     float shred=fray.r-.503+.64*(fray.g-.5);
-    float curls=erosion*(.64+.79*h)+.09*shred;
+    float curls=erosion*(.64+.79*h)+${raised?'mix(.037,.09,smoothstep(-.06,.14,mass))':'.09'}*shred;
     if(stormTiming.y>0.)curls*=1.+.87*stormTiming.y*(1.-smoothstep(.15,.43,h));
     base+=.49*curls;
     mass+=1.01*curls;
-    if(mass<.115||base<.078){
+    if(${raised?'level<3.7&&(mass<.115||base<.078)':'mass<.115||base<.078'}){
       vec2 fringe=cloudGrain((fold+flow*.092+9.*shred)/34.,level);
       float fineEdge=(fringe.r-.48)*.061+(fringe.g-.53)*.028;
       mass+=fineEdge*.53;base+=.485*fineEdge;
     }
   }
-  float body=smoothstep(-.02,.177,mass);
+  float body=${raised?'smoothstep(-.014,.158,mass)':'smoothstep(-.02,.177,mass)'};
   return body*smoothstep(-.033,.088,base)*(1.-smoothstep(.9,1.,h));
 }
 `;
@@ -231,5 +251,4 @@ float cloudDensity(vec3 p,float h,float level,bool fine){
   return sum;
 }
 `;
-export const cloudShape=convection+circulation;
-export const layeredShape=layers+circulation;
+export const cloudShape=(layered,raised)=>(layered?layers(raised):convection(raised))+circulation;
