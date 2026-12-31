@@ -1,12 +1,14 @@
 import * as T from 'three';
 import {prepareVolumeGL} from '../gpu/volume.js';
 import {prepareCloudTexture} from './field.js';
-import {quadShader,traceClouds,makeCloudTrace,createCloudPass} from './march.js';
+import {quadShader,traceClouds,makeCloudTrace,createCloudPass,isCalm} from './march.js';
 import {createAirVolume} from './atmosphere.js';
 import {airExposure} from '../weather/atmosphere.js';
 import {createCloudShadow} from './shadows.js';
 import {createSkyHistory,resolveShader} from './history.js';
 import {createSkyLens,skyScreen,skyDisplay} from './lens.js';
+import {createFormSet} from './forms.js';
+import {renderPanorama} from './panorama.js';
 
 
 const settings={
@@ -58,10 +60,25 @@ function rasterState(renderer){
     if(overrideClip)renderer.setScissor(scissor);
     if(overrideTest||(!renderer.isWebGLRenderer&&test))renderer.setScissorTest(test);
   }
-  return {save,restore};
+  // Restore immediately, even when the draw starts an asynchronous read.
+  return function offscreen(draw){
+    const old=renderer.getRenderTarget(),face=renderer.getActiveCubeFace(),mip=renderer.getActiveMipmapLevel();
+    const xr=renderer.xr.enabled,mrt=renderer.getMRT?.();
+    save(old);
+    renderer.xr.enabled=false;
+    try{
+      if(mrt)renderer.setMRT(null);
+      return draw();
+    }finally{
+      renderer.xr.enabled=xr;
+      if(mrt)renderer.setMRT(mrt);
+      renderer.setRenderTarget(old,face,mip);
+      restore();
+    }
+  };
 }
 
-export function createVolumeSky(scene,camera,renderer,shared,fields,backend=null,tables=null){
+export function createVolumeSky(scene,camera,renderer,shared,fields,backend=null,tables=null,initialForms=[],network='',settle=0,staged=false){
   const makePass=backend?.makePass??webglPass;
   const target=()=> (backend?.target??webglTarget)({
     type:T.HalfFloatType,depthBuffer:false,stencilBuffer:false
@@ -81,35 +98,91 @@ export function createVolumeSky(scene,camera,renderer,shared,fields,backend=null
     steps:{value:0},sampleBudget:{value:1},lightSteps:{value:0},mode:{value:0},
     jitter:{value:0},pixelSize:{value:new T.Vector2()},offset:{value:new T.Vector2()},
   };
+  const forms=createFormSet(uniforms,initialForms,renderer);
   const shadow=createCloudShadow(uniforms,{makePass,target:backend?.target??webglTarget});
   Object.assign(uniforms,shadow.uniforms);
   const air=tables&&createAirVolume(tables,{makePass,target:backend?.target??webglTarget,uniforms,vertex:quadShader});
   if(air)Object.assign(uniforms,air.uniforms);
   const raw=target(),passScene=new T.Scene(),passCamera=new T.OrthographicCamera(-1,1,1,-1,0,1);
   const trace=createCloudPass(passScene,makePass,uniforms,
-    layered=>!layered&&!air?traceClouds:makeCloudTrace({atmosphere:!!air,layered}),air?'traceAir':'trace');
-  const history=createSkyHistory(),resolveScene=new T.Scene();
-  const resolve=makePass({...history.resolve,pixelSize:uniforms.pixelSize,offset:uniforms.offset},resolveShader,quadShader,'resolve');
+    (layered,count,attenuated,calm,raised)=>!layered&&!air&&!count&&!calm&&!raised?traceClouds:
+      makeCloudTrace({atmosphere:!!air,layered,forms:count,raised,network,attenuated,calm}),
+    (air?'traceAir':'trace')+(network?'Neural':''));
+  const history=createSkyHistory(settle),resolveScene=new T.Scene();
+  const resolve=makePass({...history.resolve,pixelSize:uniforms.pixelSize,offset:uniforms.offset,
+    cloud:uniforms.cloud},resolveShader,quadShader,'resolve');
   resolveScene.add(resolve);
   let latest=target(),next=target();
   history.resolve.presentFrame.value=raw.texture;
   const lens=createSkyLens();
   const reflection={skyTexture:{value:raw.texture},toSky:lens.projection,waterHorizon:uniforms.horizonColor};
-  const display=makePass({...reflection,toSky:lens.screen,skyToWorld:lens.skyToWorld,correctView:lens.correctView,
+  // Placed forms and a taller bank need the shaders of a deep volume. The
+  // ordinary sky keeps its own sampling, light and filter.
+  const isRaised=()=>forms.count>0||uniforms.layerScale.value>1||uniforms.greenCast.value>0;
+  const skyDither={value:0};
+  const display=makePass({skyDither,...reflection,toSky:lens.screen,skyToWorld:lens.skyToWorld,correctView:lens.correctView,
     aspect:uniforms.aspect,tanFov:uniforms.tanFov,horizonColor:uniforms.horizonColor,
-    night:uniforms.night,haze:uniforms.haze,mode:uniforms.mode,skyAxis:uniforms.skyAxis},skyDisplay,skyScreen,'display');
+    night:uniforms.night,haze:uniforms.haze,mode:uniforms.mode,layerScale:uniforms.layerScale,
+    skyAxis:uniforms.skyAxis},skyDisplay,skyScreen,'display');
+  // Don't imprint display quantisation on a host's offscreen target.
+  // Three's WebGPU canvas may have an internal linear framebuffer.
+  const bindDisplay=display.onBeforeRender;
+  display.onBeforeRender=function(){
+    const target=renderer.getRenderTarget();
+    const canvas=backend?(!target||target.isPostProcessingRenderTarget)&&!renderer.getOutputRenderTarget?.():!target;
+    skyDither.value=canvas&&isRaised()?(backend?2:1):0;
+    bindDisplay.apply(this,arguments);
+  };
   display.name='AllWeatherJS · Sky';
   display.renderOrder=1000;
   display.material.depthTest=true;
+  // The trace has already integrated haze. Three's node materials would
+  // otherwise apply the host's scene fog again at the far clip plane.
+  display.material.fog=false;
   display.raycast=()=>{};
   scene.add(display);
-  const raster=rasterState(renderer);
-  const invalidate=()=>{history.invalidate();shadow.invalidate();air?.invalidate()};
+  const offscreen=rasterState(renderer);
+  let ready=false,disposed=false,exporting=false;
+  const invalidate=()=>{ready=false;history.invalidate();shadow.invalidate();air?.invalidate()};
   const canvas=backend?null:renderer.domElement;
   canvas?.addEventListener('webglcontextrestored',invalidate);
 
   return {
     uniforms,sky:display,shadow,reflection,air,
+    setCloudForms(next){forms.replace(next);invalidate()},
+    async prepareCloudForms(next,direction,report){
+      if(!await forms.prepare(next,direction,report)||disposed)return false;
+      invalidate();
+      return true;
+    },
+    // The target and the output state belong to the key of a program.
+    async compile({layered=false,forms:count=0,storms=false,raised=false}={}){
+      if(!Number.isInteger(count)||count<0||count>4)throw new RangeError('Expected 0 to 4 cloud forms');
+      await trace.compile(!!layered,count,false,staged&&!storms,stage=>{
+        let work;
+        offscreen(()=>{
+          renderer.setRenderTarget(raw);
+          work=renderer.compileAsync(stage,passCamera);
+        });
+        return work;
+      },raised||count>0);
+    },
+    async exportHDR({width=2048}={}){
+      if(width!==2048&&width!==4096)throw new RangeError('Expected an HDR width of 2048 or 4096');
+      if(!ready)throw new Error('Call sky.update before exporting');
+      if(exporting)throw new Error('Sky export already in progress');
+      if(width>(backend?.maxTextureSize??renderer.capabilities.maxTextureSize)){
+        throw new RangeError('HDR width exceeds the device texture limit');
+      }
+      exporting=true;
+      try{
+        if(forms.finish()){history.invalidate();shadow.invalidate()}
+        return await renderPanorama(renderer,uniforms,{
+          width,forms:forms.count,raised:isRaised(),atmosphere:!!air,settings:settings.high,offscreen,network,
+          makePass,target:backend?.target??webglTarget,disposed:()=>disposed
+        });
+      }finally{exporting=false}
+    },
     invalidateHistory(releaseTargets=false){
       invalidate();
       // On scene teardown, also drop the old draw bindings to the shared
@@ -125,14 +198,22 @@ export function createVolumeSky(scene,camera,renderer,shared,fields,backend=null
       invalidate();
     },
     render(quality='medium'){
+      // Input and camera validation can fail before any target changes.
+      // Keep the previous frame reusable but block a mixed HDR snapshot.
+      ready=false;
       const p=settings[quality]??settings.medium;
       const max=backend?.maxTextureSize??renderer.capabilities.maxTextureSize;
       camera.updateWorldMatrix(true,false);
       uniforms.origin.value.setFromMatrixPosition(camera.matrixWorld);
       uniforms.skyAxis.value.set(0,1,0);
       uniforms.heightASL.value=uniforms.origin.value.y;
+      // Publishing a sliced light grid must redraw a paused sky. During
+      // continuous motion the normal history tests still apply, avoiding
+      // a full-resolution camera cut every eighth frame.
+      const lightingChanged=forms.sync(uniforms.flow.value);
+      if(lightingChanged)shadow.invalidate();
       if(air)air.uniforms.airGain.value=airExposure(tables,uniforms.solarDir.value.y);
-      const skyCamera=lens.aim(camera,uniforms);
+      const skyCamera=lens.aim(camera,uniforms,forms.count===0);
       // setViewOffset keeps camera.aspect at the full image's aspect ratio.
       const ratio=uniforms.aspect.value;
       const aspect=Math.abs(camera.aspect-ratio)<1.e-10?camera.aspect:ratio;
@@ -142,40 +223,61 @@ export function createVolumeSky(scene,camera,renderer,shared,fields,backend=null
       uniforms.updraft.value.set(76*Math.sin(advection*.013),
         48*Math.sin(advection*.017),-59*Math.sin(advection*.021));
       const key=height*65536+width;
-      const draw=history.prepare(skyCamera,uniforms,width,height,key);
-      if(draw==='hold')return;
+      const draw=history.prepare(skyCamera,uniforms,width,height,key,lightingChanged);
+      if(draw==='hold'){ready=true;return}
       raw.setSize(width,height);latest.setSize(width,height);next.setSize(width,height);
       raw.viewport.set(0,0,...history.stats.traced);
-      uniforms.steps.value=draw==='first'?Math.round(p.steps*1.5):p.steps;
+      const raised=isRaised();
+      history.resolve.raised.value=raised?1:0;
+      const {index,count}=history.strip;
+      const cut=draw==='settle'&&count>1;
+      raw.scissorTest=cut;
+      if(cut){
+        const from=Math.floor(height*index/count);
+        raw.scissor.set(0,from,width,Math.floor(height*(index+1)/count)-from);
+      }else raw.scissor.set(0,0,width,height);
+      // Fast flight through a tall bank can reuse a reduced target but
+      // still needs the full sampling rate along each grazing ray.
+      uniforms.steps.value=draw==='motion'||(draw==='first'&&history.stats.traced[1]<height)?p.steps:Math.round(p.steps*1.5);
       uniforms.sampleBudget.value=p.steps;
       uniforms.lightSteps.value=p.lights;
       history.resolve.previousFrame.value=draw==='first'?null:latest.texture;
-      const old=renderer.getRenderTarget(),oldFace=renderer.getActiveCubeFace(),oldMip=renderer.getActiveMipmapLevel();
-      const xr=renderer.xr.enabled,mrt=renderer.getMRT?.();
-      raster.save(old);
-      renderer.xr.enabled=false;
       try{
-        if(mrt)renderer.setMRT(null);
-        shadow.draw(renderer,quality);
-        air?.draw(renderer,camera);
-        trace.select(uniforms.strata.value.w>0);
-        renderer.setRenderTarget(raw);
-        renderer.render(passScene,passCamera);
-        renderer.setRenderTarget(next);
-        renderer.render(resolveScene,passCamera);
+        offscreen(()=>{
+          shadow.draw(renderer,quality,forms.count,raised);
+          air?.draw(renderer,camera);
+          trace.select(uniforms.strata.value.w>0,forms.count,forms.attenuated,staged&&isCalm(uniforms),raised);
+          renderer.setRenderTarget(raw);
+          // A WebGPU clear ignores the scissor and would drop the strips
+          // that are already done.
+          const clear=renderer.autoClear,native=cut&&!renderer.isWebGLRenderer;
+          renderer.autoClear=clear&&!cut;
+          // The WebGPU renderer reads the switch from the canvas and the
+          // rectangle from the target.
+          const scissor=native&&renderer.getScissorTest();
+          if(native)renderer.setScissorTest(true);
+          try{renderer.render(passScene,passCamera)}
+          finally{
+            renderer.autoClear=clear;
+            if(native)renderer.setScissorTest(scissor);
+          }
+          if(cut&&index+1<count)return;
+          renderer.setRenderTarget(next);
+          renderer.render(resolveScene,passCamera);
+        });
+        if(cut&&index+1<count){
+          // Nothing new to show or to reproject yet.
+          ready=true;
+          return;
+        }
         [latest,next]=[next,latest];
         reflection.skyTexture.value=latest.texture;
         history.save(skyCamera,uniforms,key);
+        ready=true;
       }catch(error){
-        // Resizing or partially rendering a target can discard the last
-        // good image even when the host resumes with its previous view.
+        // A partially rendered or resized target cannot be reused.
         invalidate();
         throw error;
-      }finally{
-        renderer.xr.enabled=xr;
-        if(mrt)renderer.setMRT(mrt);
-        renderer.setRenderTarget(old,oldFace,oldMip);
-        raster.restore();
       }
     },
     stats:()=>({
@@ -183,13 +285,15 @@ export function createVolumeSky(scene,camera,renderer,shared,fields,backend=null
       lightSamples:uniforms.lightSteps.value,layers:uniforms.strata.value.w?3:2,
       integration:uniforms.strata.value.w?'world-space cloud bank, altocumulus and cirrus':
         'world-space volumetric cumulus and high cirrus',
-      noiseResolution:field.volume.value?.image.width,shadow:shadow.stats(),history:history.stats,
+      noiseResolution:field.volume.value?.image.width,cloudForms:forms.count,shadow:shadow.stats(),history:history.stats,
+      formLighting:{mode:network?'neural':'analytic',pending:forms.pending,writes:forms.writes},
     }),
     dispose(){
+      disposed=true;
       canvas?.removeEventListener('webglcontextrestored',invalidate);
       display.removeFromParent();
       camera=null;
-      trace.dispose();
+      trace.dispose();forms.dispose();
       for(const quad of [resolve,display]){quad.geometry.dispose();quad.material.dispose()}
       raw.dispose();latest.dispose();next.dispose();shadow.dispose();air?.dispose();field.dispose();
     }

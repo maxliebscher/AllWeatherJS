@@ -1,4 +1,4 @@
-import {bakeAtmosphere} from '../weather/atmosphere.js';
+import {atmosphereRows} from '../weather/atmosphere.js';
+import {postBake} from './preparation.js';
 
-const tables=bakeAtmosphere();
-self.postMessage(tables,[tables.beam.buffer,tables.bounce.buffer]);
+postBake(atmosphereRows(),tables=>[tables.beam.buffer,tables.bounce.buffer]);

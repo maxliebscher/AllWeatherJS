@@ -18,16 +18,21 @@ function ellipse(spec){
 export function prepareCloudscape(spec,flow){
   if(spec==null)return null;
   if(typeof spec!=='object'||Array.isArray(spec))throw new TypeError('Expected a cloudscape');
-  const {bearing=0,spacing=320,development=.35,streets=.3,shelf=0,cirrus=.25,ripples=0,stratus=0}=spec;
+  const {bearing=0,spacing=320,verticalScale=1,development=.35,streets=.3,shelf=0,cirrus=.25,ripples=0,stratus=0,green=0}=spec;
   if(!extent(spacing,320))throw new RangeError('Expected positive cloud spacing in metres');
-  const controls=[development,streets,shelf,cirrus,ripples,stratus];
+  // The clear-sky distance also scales with the field. 60 km fits
+  // both the history and reflection half-float alpha channel.
+  if(!Number.isFinite(verticalScale)||verticalScale<1||verticalScale>5){
+    throw new RangeError('Expected a cloudscape verticalScale from 1 to 5');
+  }
+  const controls=[development,streets,shelf,cirrus,ripples,stratus,green];
   if(!Number.isFinite(bearing)||controls.some(v=>!Number.isFinite(v)||v<0||v>1)){
     throw new RangeError('Invalid cloudscape direction or layer weight');
   }
   const theta=(bearing%360)*Math.PI/180;
   return Object.freeze({
     originX:flow.x,originZ:flow.z,axisX:Math.cos(theta),axisZ:Math.sin(theta),
-    spacing,development,streets,shelf,cirrus,ripples,stratus,
+    spacing,verticalScale,development,streets,shelf,cirrus,ripples,stratus,green,
     shower:ellipse(spec.shower),opening:ellipse(spec.opening)
   });
 }

@@ -1,9 +1,10 @@
 import {defineConfig} from 'vite';
 
 export default defineConfig({
+  worker:{format:'es'},
   build:{
     rolldownOptions:{
-      input:['index.html','examples/tornado.html','examples/directed-strikes.html']
+      input:['index.html','examples/tornado.html','examples/directed-strikes.html','examples/cloud-forms.html']
     }
   },
   optimizeDeps:{

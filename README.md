@@ -39,6 +39,12 @@
 
 **Explore the storm effects.** Scrub through a [tornado](https://maxliebscher.github.io/AllWeatherJS/examples/tornado.html) or a [directed strike](https://maxliebscher.github.io/AllWeatherJS/examples/directed-strikes.html) in two standalone examples. Both start paused and contain bright flashes.
 
+**Fly through a cloud.** The [cloud forms example](https://maxliebscher.github.io/AllWeatherJS/examples/cloud-forms.html) places five kinds of clouds over a valley. Fly through the crown of a congestus, compare analytic and learned lighting, or watch three formations at different distances. Save a linear 2K or 4K Radiance panorama. See the [placement and HDR guide](docs/cloud-forms.md).
+
+<p align="center"><img src="docs/media/cloud-forms.webp" width="920" alt="A distant anvil cloud and a cumulus tower with glowing edges in front of the rising sun"></p>
+
+The buttons in the example jump to sunrise, midday, the inside of a cloud, dusk or a storm front with lightning. The view is traced live. When it stops moving, the sky keeps refining for a few more frames. See [still views](docs/cloud-forms.md#still-views).
+
 **[Play the storm front · 30 seconds live](https://maxliebscher.github.io/AllWeatherJS/?front)**. The gold **Storm front** button beside **Seasons** and **Skies** starts the sequence. Press it again to stop the countdown. Turn on sound and watch the far slope. A gust moves through the crowns, the wind falls away, then slanting rain reaches the overlook. Listen for the delay between lightning and thunder. Switch to [Trail](https://maxliebscher.github.io/AllWeatherJS/?front&view=grove) or [Leaf](https://maxliebscher.github.io/AllWeatherJS/?front&view=leaf) to see the same passage under the canopy.
 
 **[Watch the lightning film with sound](https://maxliebscher.github.io/AllWeatherJS/AllWeatherJS-Lightning.mp4)** · Golden hour in time lapse, then two strikes in real time. Rendered in AllWeatherJS at 1080p60 with stereo thunder. Contains bright flashes. [Hold the closer strike in the demo](https://maxliebscher.github.io/AllWeatherJS/?front=17.113&time=17:46&paused).
@@ -155,6 +161,7 @@ During teardown, stop the animation loop, dispose the precipitation and sky cont
 | [Directed strikes](docs/directed-strikes.md) | Scripted lightning between chosen points, with light data for the host scene |
 | [Tornado](docs/tornado.md) | A scripted funnel with dust and debris, shaped by its wind and moisture |
 | [Sky and air](docs/sky.md) | Volumetric clouds, twilight, moonlight, shadow projection, finite-path fog and sky reflections |
+| [Cloud forms and HDR](docs/cloud-forms.md) | On-demand density volumes, placement, flight and linear 360° environment maps |
 | [WebGPU](docs/webgpu.md) | Native renderer setup, TSL cloud shadows, camera rigs, render targets and backend checks |
 | [Rain and snow](docs/precipitation.md) | Camera-relative particles, roof interception, ground impacts and quality budgets |
 | [Drops on leaves](docs/runoff.md) | Moving receivers, coalescence, edge drips, drying and wet-surface shading |
@@ -211,28 +218,37 @@ npm run dev
 
 Open the address printed by Vite. Add `?preset=rain&time=16:37&paused` for a repeatable starting point. The demo starts paused and suppresses lightning pulses if your browser requests reduced motion. Sound starts after you enable it.
 
+Open `/examples/cloud-forms.html` on that server. **Fly 20 s** takes you from the foothills past a growing tower and through a gap towards a supercell. Press 1–5 to study individual forms, 6 to return to the landscape and 7 for the storm front. Add `?form=supercell&angle=side&model=neural` for the anvil under a low sun with the optional lighting model. The [cloud guide](docs/cloud-forms.md) covers staged loading, placement, lighting and linear HDR export.
+
 <details>
 <summary><strong>Build and test</strong></summary>
 
 ```sh
 npm test
+npm run test:types
 npm run build
 npx playwright install chromium
 npm run test:browser -- --software
 npm run test:browser -- --software --webgpu --preview
 npm run test:webgpu -- --software
+npm run test:cloud-forms
+npm run test:skies
 node tools/lens.mjs --software --woodland
 node tools/lens.mjs --software --woodland --reversed
 npm pack --dry-run
 ```
 
-The first browser check exercises the demo under WebGL. The second runs the production build on WebGPU. The `test:webgpu` suite compares both renderer paths, including camera changes, shadows and precipitation. Add `--reversed-depth` to that suite to check reversed depth. The lens checks cover both depth conventions in the woodland. Software-rendered comparisons test correctness. Measure performance on the devices and in the scenes you intend to support.
+On a shared NVIDIA machine, use `npm run test:cloud-forms -- --guarded` for the [paced device check](docs/cloud-forms.md#device-check). It waits for GPU 0 to have at least 6 GiB free and less than 40% utilization.
+
+The first browser check exercises the demo under WebGL. The second runs the production build on WebGPU. The `test:webgpu` suite compares both renderer paths, including camera changes, shadows and precipitation. Add `--reversed-depth` to that suite to check reversed depth. The lens checks cover both depth conventions in the woodland. `test:skies` needs a GPU and compares the ordinary skies with `origin/main`. Software-rendered comparisons test correctness. Measure performance on the devices and in the scenes you intend to support.
 
 `npm run build:pages` prepares the demo, standalone examples, four films and licence notices in `dist/`. The npm tarball contains the runtime and guides.
 
 </details>
 
 ## Credits
+
+The [cloud method notes](docs/cloud-forms.md#what-came-from-where) and [NOTICE](NOTICE) credit the rendering research and reference projects. The five form volumes and optional lighting weights were generated for AllWeatherJS.
 
 The valley, trees, weather field and stereo ambience are generated locally. [Skies](https://maxliebscher.github.io/AllWeatherJS/AllWeatherJS-Skies.mp4) follows a single continuous camera move through the valley, rendered in WebGL 2 and presented at 1920 × 1080 and 60 frames per second. The film uses a choreographed weather timeline, a detailed stand of spruce trees, a breakable crown and an original score. The live station has its own interactive weather, wind, rain and thunder.
 

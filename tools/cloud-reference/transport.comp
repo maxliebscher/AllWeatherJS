@@ -1,0 +1,170 @@
+// The preamble defines the current medium, optical units and analytic
+// estimator. Reference paths never read formLightGrid or its visibility.
+layout(local_size_x=64) in;
+layout(std430,binding=0) readonly buffer Rays { vec4 rays[]; };
+layout(std430,binding=1) writeonly buffer Answers { vec4 results[]; };
+uniform uint seed;
+uint bits;
+float uniform01(){
+  bits^=bits<<13;
+  bits^=bits>>17;
+  bits^=bits<<5;
+  return (float(bits>>9)+.5)/8388608.;
+}
+void start(uint path){
+  bits=path*747796405u+seed*277803737u+1u;
+  bits=(bits^(bits>>16))*2246822519u;
+  bits=(bits^(bits>>13))*3266489917u;
+  bits=max(1u,bits^(bits>>16));
+}
+
+// The global majorant is sigma, since 0 <= eroded density <= 1.
+// Empty intervals before the next exponential clock have zero rate.
+vec4 sampleMedium(vec3 q,vec4 block){
+  float f=textureLod(formData0,q,0.).x;
+  if(f<=.001)return vec4(0.);
+  float rho=formSample(q,formGrain0,formScale0.w,f,block,0.,0.);
+  return vec4(rho,f,block.a*2.-1.,max(0.,(128.-block.r*255.)*.25-4.5));
+}
+bool collision(inout vec3 q,vec3 direction,out vec4 medium){
+  vec3 dir=direction*formScale0.xyz;
+  float metres=1./length(dir*formCells0.xyz);
+  float limit=formInterval(q,dir).y;
+  float t=0.;
+  while(t<limit){
+    t-=log(uniform01())/sigma;
+    if(t>=limit)break;
+    vec3 at=q+dir*t;
+    vec4 block=textureLod(formBounds0,at,0.);
+    float bound=(block.x*255.-128.)*.25;
+    if(bound>=0.){
+      t+=bound*metres;
+      continue;
+    }
+    medium=sampleMedium(at,block);
+    if(uniform01()<medium.x){q=at;return true;}
+  }
+  return false;
+}
+
+#ifdef PICK
+// Choose visible first collisions as well as interior sites. Save the
+// unmodified shipping shader's inputs and answer before tracing the walks.
+void main(){
+  uint i=gl_GlobalInvocationID.x;
+  start(i);
+  vec4 point=rays[2*i];
+  vec3 q=point.xyz,view=rays[2*i+1].xyz;
+  vec4 physical;
+  results[i*6]=vec4(0.);
+  if(point.w>0.){
+    vec3 v=view*formScale0.xyz;
+    q=clamp(q+v*formInterval(q,v).x,vec3(0.),vec3(1.));
+    if(!collision(q,view,physical))return;
+  }else{
+    physical=sampleMedium(q,textureLod(formBounds0,q,0.));
+  }
+  if(physical.x<.002)return;
+  vec3 p=(q-.5)/formScale0.xyz;
+  vec4 light=formLighting(p,0.,0.,vec4(physical.x));
+  float mu=dot(view,sunDir);
+  vec2 indirect=formIndirect(physical,light,mu,sunDir.y,view.y);
+  float direct=formDirect(firstPhase(mu),light.x);
+  results[i*6]=vec4(q,1.);
+  results[i*6+1]=vec4(view,mu);
+  results[i*6+2]=physical;
+  results[i*6+3]=light;
+  results[i*6+4]=vec4(mu,sunDir.y,view.y,1.);
+  results[i*6+5]=vec4(direct,indirect,0.);
+}
+#else
+
+// Invert a mixture of two normalised Henyey-Greenstein PDFs. Both
+// lobes are sampled in proportion to their weight, so phase / PDF is 1.
+vec3 scatter(vec3 axis){
+  float g=uniform01()<.87?.765:-.295;
+  float k=(1.-g*g)/(1.-g+2.*g*uniform01());
+  float c=clamp((1.+g*g-k*k)/(2.*g),-1.,1.);
+  float phi=6.28318530718*uniform01();
+  vec3 u=normalize(cross(axis,abs(axis.y)<.98?vec3(0.,1.,0.):vec3(1.,0.,0.)));
+  return normalize(c*axis+sqrt(1.-c*c)*(cos(phi)*u+sin(phi)*cross(axis,u)));
+}
+
+// Next-event estimation at *every* collision, in the same 4 pi units
+// as the analytic phase. The sky is unit radiance, ground returns 14%.
+// Record exactly how much energy a smaller bounce cap would have lost.
+void walk(vec3 q,vec3 view,out vec4 light,out vec4 tail){
+  float weight=1.;
+  light=vec4(0.);
+  tail=vec4(0.);
+  for(int b=0;b<BOUNCES;b++){
+    weight*=.995;
+    vec3 shadow=q;
+    vec4 ignored;
+    float solar=0.;
+    if(!collision(shadow,sunDir,ignored)){
+      solar=weight*firstPhase(dot(sunDir,view));
+      if(b==0)light.x=solar;
+      else light.y+=solar;
+    }
+    view=scatter(view);
+    bool escaped=!collision(q,view,ignored);
+    if(escaped)light.z=weight*(view.y>=0.?1.:.14);
+    tail+=step(vec4(32.,128.,512.,1024.),vec4(float(b)))*(solar+light.z);
+    if(escaped)return;
+  }
+  light.w=1.;
+}
+
+uniform uint groups;
+shared vec4 estimates[64],tails[64];
+#ifdef PICTURE
+// Sample the same first collision for all three estimates. This tests
+// lighting in a complete projection without changing the observation rays
+// or adding variance from three independent primary marches.
+void pixel(vec3 point,vec3 ray,out vec4 reference,out vec4 approx){
+  reference=vec4(0.);
+  approx=vec4(0.);
+  vec3 v=ray*formScale0.xyz;
+  vec2 hit=formInterval(point,v);
+  if(hit.y<=max(0.,hit.x))return;
+  vec3 q=clamp(point+max(0.,hit.x)*v,vec3(0.),vec3(1.));
+  vec4 physical;
+  if(!collision(q,ray,physical))return;
+  vec4 light,unused;
+  walk(q,ray,light,unused);
+  reference=vec4(light.x+light.y,light.z,1.,0.);
+  float mu=dot(ray,sunDir);
+  vec4 grid=formLighting((q-.5)/formScale0.xyz,0.,0.,vec4(physical.x));
+  float direct=formDirect(firstPhase(mu),grid.x);
+  vec2 a=formIndirect(physical,grid,mu,sunDir.y,ray.y);
+  vec2 b=learnedIndirect(physical,grid,mu,sunDir.y,ray.y);
+  approx=vec4(direct+a.x,a.y,direct+b.x,b.y);
+}
+#endif
+void main(){
+  uint g=gl_WorkGroupID.x,i=g/groups,lane=gl_LocalInvocationID.x;
+  start(gl_GlobalInvocationID.x);
+  vec3 q=rays[2*i].xyz,view=rays[2*i+1].xyz;
+  vec4 light,tail;
+#ifdef PICTURE
+  pixel(q,view,light,tail);
+#else
+  walk(q,view,light,tail);
+#endif
+  estimates[lane]=light;
+  tails[lane]=tail;
+  barrier();
+  for(uint stepSize=32;stepSize>0;stepSize/=2){
+    if(lane<stepSize){
+      estimates[lane]+=estimates[lane+stepSize];
+      tails[lane]+=tails[lane+stepSize];
+    }
+    barrier();
+  }
+  if(lane==0){
+    results[2*g]=estimates[0]/64.;
+    results[2*g+1]=tails[0]/64.;
+  }
+}
+#endif

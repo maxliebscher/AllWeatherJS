@@ -1,3 +1,4 @@
+import {finish} from '../clouds/preparation.js';
 // The cloud texture has four channels. R is the established cloud coverage,
 // GB are its derivatives. The fourth holds broad, connected rain cells.
 // All consumers use the same metre grid. No separate weather texture.
@@ -9,10 +10,12 @@ export const fieldOffset = Object.freeze([-152,-271,44]);
 // Weights sum to 32. The short and long axes have different support so
 // a trough can rain over one village and leave the next one dry. The
 // underlying R noise is already periodic. Read wraps on both axes.
-export function fillColumns(data,size){
+export const fillColumns=(data,size)=>finish(columnRows(data,size));
+export function* columnRows(data,size){
   if(!(data instanceof Uint8Array)||!Number.isInteger(size)||size<8||
      data.length!==size*size*4)throw RangeError('Expected an RGBA8 weather map');
   for(let z=0;z<size;z++){
+    if((z&3)===0)yield;
     const row=z*size,up=(z+size-1)%size*size,down=(z+1)%size*size;
     const north=(z+size-2)%size*size,south=(z+2)%size*size;
     for(let x=0;x<size;x++){

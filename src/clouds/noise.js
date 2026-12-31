@@ -1,8 +1,11 @@
+import {finish} from './preparation.js';
+
 // A tile of scalar fields, not a baked sky. The first channel gives the
 // lobes their rounded shape. The second keeps adjacent updrafts together.
 // Sample it at different frequencies for erosion and for stretched cirrus.
 export const volumeWidth = 96;
-function lattice(n, seed) {
+export const lattice=(n,seed)=>finish(latticeRows(n,seed));
+export function* latticeRows(n, seed) {
   // Pad both ends for the nearest-cell search. This also makes sampling
   // a neighbouring cell at the texture boundary bit-identical.
   function random() {
@@ -14,12 +17,14 @@ function lattice(n, seed) {
   const a=new Float32Array(count),b=new Float32Array(count),c=new Float32Array(count);
   for(let k=1;k<=n;k++)for(let j=1;j<=n;j++)for(let i=1;i<=n;i++){
     const u=i+j*pitch+k*slice;
+    if(i===1&&(j&7)===1)yield;
     x[u]=.08+.84*random();y[u]=.08+.84*random();z[u]=.08+.84*random();
     const p=random()*Math.PI*2,t=random()*2-1,r=Math.sqrt(1-t*t);
     a[u]=Math.cos(p)*r;b[u]=Math.sin(p)*r;c[u]=t;
   }
   const wrap=i=>i===0?n:i>n?1:i;
   for(let k=0;k<pitch;k++)for(let j=0;j<pitch;j++)for(let i=0;i<pitch;i++){
+    if(i===0&&(j&7)===0)yield;
     const u=i+j*pitch+k*slice,v=wrap(i)+wrap(j)*pitch+wrap(k)*slice;
     x[u]=x[v];y[u]=y[v];z[u]=z[v];a[u]=a[v];b[u]=b[v];c[u]=c[v];
   }
@@ -59,12 +64,14 @@ function lattice(n, seed) {
   return {cells,waves};
 }
 
-export function makeCloudNoise(width=volumeWidth) {
-  const fine=lattice(21,621),mid=lattice(11,1701),broad=lattice(5,1982);
+export const makeCloudNoise=width=>finish(noiseRows(width));
+export function* noiseRows(width=volumeWidth) {
+  const fine=yield* latticeRows(21,621),mid=yield* latticeRows(11,1701),broad=yield* latticeRows(5,1982);
   const bytes=new Uint8Array(width**3*2);
   const pack=a=>Math.max(0,Math.min(255,Math.round(a*255)));
   let i=0;
   for(let z=0;z<width;z++)for(let y=0;y<width;y++)for(let x=0;x<width;x++){
+    if(x===0&&(y&1)===0)yield;
     const u=(x+.5)/width,v=(y+.5)/width,w=(z+.5)/width;
     const low=broad.waves(u,v,w),medium=mid.waves(u,v,w);
     const lobes=.59*broad.cells(u,v,w)+.29*mid.cells(u,v,w)+.12*fine.cells(u,v,w);

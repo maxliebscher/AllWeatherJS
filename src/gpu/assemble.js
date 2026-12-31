@@ -52,10 +52,10 @@ export function assembleSkyShader(source, pass) {
       bindings.push({ name, type })
       return 'uniform ' + type + ' ' + name + ';'
     }).join('\n'))
-    .replace(/gl_FragCoord\.xy/g, '(floor(uvSky/pixelSize)+.5)')
+    .replace(/gl_FragCoord\.xy/g, pass === 'display' ? 'raster' : '(floor(uvSky/pixelSize)+.5)')
   if (pass === 'display') {
     bindings.push({ name: 'aspect', type: 'float' }, { name: 'tanFov', type: 'float' },
-      { name: 'toSky', type: 'mat3' }, { name: 'cameraWorld', type: 'mat4' })
+      { name: 'toSky', type: 'mat3' }, { name: 'cameraWorld', type: 'mat4' }, { name: 'raster', type: 'vec2' })
   }
   const images = bindings.filter(b => b.type.startsWith('sampler'))
   const controls = bindings.filter(b => !b.type.startsWith('sampler'))

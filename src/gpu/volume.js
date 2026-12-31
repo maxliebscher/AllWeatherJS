@@ -1,30 +1,46 @@
+import { finish } from '../clouds/preparation.js'
+
+const cached = new WeakMap()
+
+// Only the read-only, baked fields are cached. A caller can still build
+// fresh levels for mutable bytes with volumeLevels().
+export function rememberLevels(levels) {
+  cached.set(levels[0].data, levels)
+}
+
 // The r185 automatic mipmap pass uses 2D render attachments. The static
-// noise field already exists in memory, so build the smaller RG8 volumes
-// once at upload time. There is no GPU readback or per-frame conversion.
+// noise field already exists in memory, so build the smaller RG8/RGBA8 levels
+// during preparation. There is no GPU readback or per-frame conversion.
 export function volumeLevels(base) {
+  return finish(levelRows(base))
+}
+
+export function* levelRows(base) {
   const levels = [base]
   let { width, data } = base
+  const c = data?.length / width ** 3
   if (!Number.isInteger(width) || width < 1 || base.height !== width || base.depth !== width ||
-    !(data instanceof Uint8Array) || data.length !== 2 * width ** 3) {
-    throw new TypeError('Expected a cubic RG8 noise field')
+    !(data instanceof Uint8Array) || (c !== 2 && c !== 4)) {
+    throw new TypeError('Expected a cubic RG8 or RGBA8 noise field')
   }
   while (width > 1) {
     const n = Math.floor(width / 2)
-    const row = 2 * width, plane = width * row
-    const bytes = new Uint8Array(2 * n ** 3)
+    const row = c * width, plane = width * row
+    const bytes = new Uint8Array(c * n ** 3)
     let k = 0
     for (let z = 0; z < n; z++) for (let y = 0; y < n; y++) for (let x = 0; x < n; x++) {
-      for (let channel = 0; channel < 2; channel++) {
+      if (x === 0 && (y & 7) === 0) yield
+      for (let channel = 0; channel < c; channel++) {
         if (width === 3) {
-          // Both supported noise sizes end in 3x3x3. Include all sides.
+          // The layer fields end in 3x3x3. Include all sides.
           let sum = 0
-          for (let i = channel; i < data.length; i += 2) sum += data[i]
+          for (let i = channel; i < data.length; i += c) sum += data[i]
           bytes[k++] = Math.round(sum / 27)
           continue
         }
-        const i = 2 * (plane * z + row * y + x * 2) + channel, j = i + plane
-        const sum = data[i] + data[i + 2] + data[i + row] + data[i + row + 2] +
-          data[j] + data[j + 2] + data[j + row] + data[j + row + 2]
+        const i = 2 * (plane * z + row * y + x * c) + channel, j = i + plane
+        const sum = data[i] + data[i + c] + data[i + row] + data[i + row + c] +
+          data[j] + data[j + c] + data[j + row] + data[j + row + c]
         bytes[k++] = (sum + 4) >> 3
       }
     }
@@ -37,7 +53,8 @@ export function volumeLevels(base) {
 
 function installLevels(volume, upload) {
   if (!volume.generateMipmaps) return
-  volume.mipmaps = volumeLevels(volume.image)
+  const levels = cached.get(volume.image.data) ?? volumeLevels(volume.image)
+  volume.mipmaps = levels.slice()
   volume.generateMipmaps = false
   volume.unpackAlignment = 1
   const previous = volume.onUpdate
@@ -56,7 +73,7 @@ export function prepareVolumeGL(renderer, volume) {
     for (let level = 1; level < levels.length; level++) {
       const { width, data } = levels[level]
       gl.texSubImage3D(gl.TEXTURE_3D, level, 0, 0, 0,
-        width, width, width, gl.RG, gl.UNSIGNED_BYTE, data)
+        width, width, width, data.length === 4 * width ** 3 ? gl.RGBA : gl.RG, gl.UNSIGNED_BYTE, data)
     }
   })
 }
@@ -70,7 +87,7 @@ export function prepareVolume(renderer, volume) {
     for (let level = 1; level < levels.length; level++) {
       const { width, data } = levels[level]
       backend.device.queue.writeTexture({ texture, mipLevel: level }, data,
-        { bytesPerRow: width * 2, rowsPerImage: width }, [width, width, width])
+        { bytesPerRow: data.length / (width * width), rowsPerImage: width }, [width, width, width])
     }
   })
 }

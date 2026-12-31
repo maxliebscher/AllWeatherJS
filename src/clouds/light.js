@@ -24,8 +24,7 @@ float glint(float angleCos,float radius,float blur){
 }
 // High ice fibres stretch across whole weather systems. Two slightly
 // different shears prevent a rigid stripe from sliding over the cumulus.
-float iceVeil(vec3 ray,float h){
-  float t=airRoots(heightASL,h,1550.).y;
+float iceVeil(vec3 ray,float h,float t){
   if(t<=0.)return 0.;
   vec3 w=origin+ray*t+flow*2.16;
   vec3 p=w*.00024;
@@ -57,14 +56,15 @@ const moon=/*glsl*/`  if(h>0.&&night>.01){
   }
 `;
 const highSky=/*glsl*/`
+vec4 highIce(vec3 ray,float h,float t){
   if(h>.02){
-    float wisps=iceVeil(ray,h);
+    float wisps=iceVeil(ray,h,t);
     vec3 shine=mix(vec3(1.41,1.30,1.27),vec3(2.12,.85,.53),sunset);
     shine=mix(shine,vec3(.024,.039,.079),night);
     float strength=mix(.014,.054,smoothstep(.265,.64,cloud));
-    col=mix(col,shine,wisps*strength*(1.-.88*rain));
+    return vec4(shine,wisps*strength*(1.-.88*smoothstep(.5,.96,cloud)));
   }
-  return col;
+  return vec4(0.);
 }
 `;
 const clearVault=/*glsl*/`vec3 skyLight(vec3 ray,float h,float mu,float pixelAngle){
@@ -151,11 +151,10 @@ vec3 skyLight(vec3 ray,float h,float mu,float pixelAngle){
 
 export function skyLight(atmosphere,layered){
   const vault=atmosphere?atmosphereLight:airLight;
-  return (layered?upperLayers:'')+vault+moon+
-    (layered?'  return upperSky(col,ray,h,mu,pixelAngle);\n}\n':highSky);
+  return (layered?upperLayers:'')+vault+moon+'  return col;\n}\n'+(layered?'':highSky);
 }
 
-const makeCloudLight=twoLobes=>/*glsl*/`
+const ordinaryLight=twoLobes=>/*glsl*/`
 // Three orders of scattering. Transport through thick cloud cools to the
 // light from the sky. A much stronger forward lobe is confined to thin
 // sunward edges, allowing small bright gaps even under a dark front.
@@ -187,12 +186,9 @@ vec3 lightCloud(float depth,float localDensity,float h,float mu,float front,floa
   return mix(light,lunar,night);
 }
 `;
-export const cloudLight=makeCloudLight(false);
-export const atmosphereCloudLight=makeCloudLight(true);
-
 // Keep the low shelf in skylight while small, sun-facing turrets retain
 // their bright rims. Both lobes use the marched optical depth.
-export const layeredLight=/*glsl*/`
+const ordinaryLayers=/*glsl*/`
 vec3 lightCloud(float depth,float density,float h,float mu,float front,float sunGain,float ceiling){
   float facing=max(0.,mu);
   float bank=strata.z*smoothstep(.31,.73,cloud);
@@ -226,3 +222,100 @@ vec3 lightCloud(float depth,float density,float h,float mu,float front,float sun
   return mix(lit,lunar,night);
 }
 `;
+
+// Tall banks and those around placed forms share their light with the
+// forms. The ordinary sky above keeps its own balance.
+// One angular evaluation per ray, shared by procedural layers and
+// placements. The wider lobe controls penetration after the first event.
+const layerPhase=/*glsl*/`
+vec3 cloudPhase(float mu){
+  float forward=max(0.,mu),squared=forward*forward;
+  return vec3(firstPhase(mu),squared*squared*squared,squared);
+}
+`;
+
+const formBankLight=layerPhase+/*glsl*/`
+vec3 lightCloud(float depth,float localDensity,float h,vec3 phase,float front,float sunGain,float ceiling){
+  vec3 direct=beamColour();
+  // Reuse the density ramp as a profile and the existing upward probe
+  // as a cover estimate. No new fields, probes or layer passes.
+  float body=smoothstep(.0,.56,localDensity);
+  float decay=(.493-.095*body)*(1.-.216*phase.z);
+  vec3 penetration=exp(-depth*vec3(1.,decay,.098));
+  float rim=phase.y*(1.55-.76*localDensity);
+  float scatter=dot(penetration,vec3(.74+.54*phase.x,(.87+.56*rim)*(.57+.5*body),.088));
+  float veil=(1.-ceiling)*sqrt(max(0.,1.-localDensity));
+  vec3 ambient=mix(vec3(.061,.08,.157),vec3(.276,.305,.525),smoothstep(.026,.68,h));
+  ambient+=vec3(.081,.096,.142)*veil;
+  // Reuse two orders of scattering to lift deep, skylit bases.
+  ambient+=.39*direct*mix(penetration.y,penetration.z,.15)*sunGain*localDensity;
+  ambient=mix(ambient,ambient*vec3(.846,.965,1.061),sunset);
+  float shadow=1.-.42*smoothstep(.15,.83,ceiling);
+  vec3 glow=direct*mix(vec3(1.),vec3(1.13,.683,.31),sunset);
+  vec3 light=(ambient*shadow*(1.-front*.24)+glow*scatter*sunGain);
+  float lead=smoothstep(.57,.97,cloud);
+  light*=1.-.43*lead;
+  light*=mix(vec3(1.),vec3(.49,.64,.823),rainfall);
+  vec3 lunar=mix(vec3(.008,.015,.037),vec3(.057,.082,.149),
+    lightMix.y*(penetration.y*.72+.22*h+rim*.09*penetration.y));
+  return mix(light,lunar,night);
+}
+`;
+const raisedLayers=atmosphere=>layerPhase+/*glsl*/`
+vec3 lightCloud(float depth,float density,float h,vec3 phase,float front,float sunGain,float ceiling){
+  float bank=strata.z*smoothstep(.31,.73,cloud);
+  float floorLight=smoothstep(.07,.59,h);
+  float lid=smoothstep(.04,.88,ceiling);
+  float elevated=dot(solarDir,skyAxis);
+  float dusk=1.-smoothstep(.0,.25,elevated);
+  float profile=smoothstep(.0,.56,density);
+  // Keep the sign on a scalar. Three r185 misparses the negation of
+  // a parenthesised difference when translating GLSL into WGSL.
+  float decay=(.443-.122*profile)*(1.-.27*phase.z);
+  float stretch=1.-1./layerScale;
+  depth*=1.+.67*stretch;
+  float soft=exp(-depth*decay);
+  float through=exp(-depth);
+  float rim=phase.y*(1.48-.88*density);
+  float scatter=through*(.37+phase.x*(.62-.29*strata.z))+
+    soft*(1.24+rim*(.87-.43*strata.z))*(.45+.56*profile)+.107*exp(-.14*depth);
+  float body=1.-.81*bank*(.43+.57*lid);
+  vec3 ambient=mix(vec3(.092,.123,.179),vec3(.39,.451,.56),floorLight);
+  ambient*=mix(vec3(1.),vec3(.36,.66,.82),bank);
+  ambient*=body*(1.-.42*lid)*(1.-.48*dusk);${atmosphere?`
+  if(dusk>0.){
+    // Share the fading light of the dome with the placed forms, so that
+    // low cumulus and the towers above them darken and redden together.
+    float z=(baseHeight+h*layerDepth)*.001;
+    vec3 dome=airSoftAt(z,elevated)*airGain+horizonColor*.435;
+    ambient=mix(ambient,dome*(.2+.4*floorLight)*body*(1.-.42*lid),dusk);
+  }`:''}
+  ambient+=vec3(.029,.049,.067)*sqrt(max(0.,1.-density))*(1.-.76*bank)*(1.-.7*lid);
+  vec3 sun=mix(vec3(1.,.959,.911),airSun,.53+.4*dusk);
+  sun=mix(sun,vec3(1.,.452,.192),.51*dusk);
+  sun=mix(sun,vec3(1.,.735,.234),.89*bank*(1.-dusk));
+  float gain=sunGain*(1.23-.43*bank-.33*stretch)*(.89+.11*density-.23*stretch*(1.-profile));
+  vec3 beam=sun*scatter*gain*mix(.53,1.,body);
+  beam*=1.-.61*strata.z*dusk;
+  beam*=mix(vec3(1.),vec3(.29,.52,.78),bank*(1.-soft));
+  float underside=1.-smoothstep(.115,.187+.176*strata.x,h);
+  beam*=1.-(.86-.74*strata.z)*underside*(.58+.42*density);
+  vec3 diffuse=vec3(.162,.191,.261)*(.45+.44*floorLight+.25*soft);
+  vec3 lit=ambient+beam*exp(-2.36*midCover)+diffuse*midCover*(1.-.49*bank);
+  if(greenCast>0.){
+    // The bright strip along the horizon reaches the lowest folds only.
+    // This is what models the underside of a dark shelf.
+    float low=1.-smoothstep(.02,.27,h);
+    lit*=1.-.45*greenCast*bank*(1.-low)*(1.-floorLight);
+    lit+=greenCast*bank*horizonColor*low*low*(.3+1.05*(1.-profile))*(1.-.5*lid);
+    lit*=mix(vec3(1.),vec3(.84,1.09,.8),greenCast);
+  }
+  lit*=mix(vec3(1.),vec3(.49,.64,.823),rainfall);
+  vec3 lunar=mix(vec3(.008,.015,.037),vec3(.057,.082,.149),
+    lightMix.y*(soft*.72+.22*h+rim*.09*through));
+  return mix(lit,lunar,night);
+}
+`;
+
+export const cloudLight=(layered,atmosphere,raised)=>raised?layered?raisedLayers(atmosphere):formBankLight:
+  layered?ordinaryLayers:ordinaryLight(atmosphere);

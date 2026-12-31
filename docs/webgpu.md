@@ -43,6 +43,8 @@ If the browser cannot provide it, use a Three.js `WebGLRenderer` with
 inside `WebGPURenderer` cannot compile the native WGSL stages. The sky reports
 an error in that configuration.
 
+[Cloud forms and HDR](cloud-forms.md) use the same controller on either renderer. WebGPU samples R8 profiles, RGBA8 distance and material textures, a mipmapped detail volume and one stacked lighting grid. Four active placements with layers and atmosphere use 15 fragment textures. Optional indirect light weights become constants in the translated WGSL. The exporter reads one RGBA32F strip at a time. No WebGL context is needed for either operation.
+
 ## Air in front of node materials
 
 With `atmosphere: true` the sky also fills a small volume with the air in the camera's view.

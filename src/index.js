@@ -7,6 +7,7 @@ export {createTornado} from './tornado.js';
 export {createMistBanks} from './mist.js';
 export {createSquall} from './squall.js';
 export {prepareSky,prepareAtmosphere} from './prepare.js';
+export {prepareCloudForm,cloudFormKinds} from './clouds/forms.js';
 export {createWeatherSky,shadowLookup,airShafts} from './sky.js';
 export {createPrecipitation} from './precipitation.js';
 export {createWeatherSound} from './sound.js';

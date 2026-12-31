@@ -1,4 +1,5 @@
-import {bakeSky} from './bake.js';
+import {airRows,grainRows} from './bake.js';
+import {postBake} from './preparation.js';
 
-const fields=bakeSky();
-self.postMessage(fields,[fields.daylight.buffer,fields.noise.buffer]);
+if(self.name==='grain')postBake(grainRows(),levels=>levels.map(level=>level.data.buffer));
+else postBake(airRows(),({daylight,coverage})=>[daylight.buffer,coverage.data.buffer]);

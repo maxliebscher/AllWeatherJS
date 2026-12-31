@@ -1,0 +1,379 @@
+import {studies,moments,lightView,resetView} from './cloud-views.js';
+const clamp=(v,min,max)=>Math.max(min,Math.min(max,v));
+
+const $=id=>document.getElementById(id);
+const query=new URLSearchParams(location.search);
+const kinds=Object.keys(studies);
+let canvas=document.querySelector('canvas');
+const status=document.querySelector('output');
+// WebGPU where there is a real adapter, WebGL 2 otherwise and as the
+// second attempt when a device fails to start.
+const asked=['webgpu','webgl'].includes(query.get('renderer'))?query.get('renderer'):null;
+const adapter=asked==='webgl'?null:await navigator.gpu?.requestAdapter().catch(()=>null);
+let backend=asked??(adapter&&!adapter.info?.isFallbackAdapter?'webgpu':'webgl');
+// Graphics built into a processor and older cards begin on a lower level
+// instead of finding out on the first flight.
+function modest(){
+  if(adapter?.info?.vendor){
+    const {vendor,architecture=''}=adapter.info;
+    return /^(intel|qualcomm|arm|img-tec|samsung|broadcom)/.test(vendor)&&!/xe-?[2-9]?-?hpg/.test(architecture)||
+      /^(gcn|vega|terascale|maxwell|kepler|fermi)/.test(architecture);
+  }
+  const gl=document.createElement('canvas').getContext('webgl2');
+  if(!gl)return false;
+  const name=gl.getParameter(gl.getExtension('WEBGL_debug_renderer_info')?.UNMASKED_RENDERER_WEBGL??gl.RENDERER);
+  gl.getExtension('WEBGL_lose_context')?.loseContext();
+  return /Intel(?!.*Arc)|Radeon(\(TM\))? (RX )?(Vega )?(\d+ )?Graphics|Mali|Adreno|PowerVR|SwiftShader|Basic Render|llvmpipe|GeForce (GT|MX|[6-9]\d\d)/i.test(name);
+}
+const model=query.get('model')==='neural'?'neural':'analytic';
+const angle=['noon','side','back'].includes(query.get('angle'))?query.get('angle'):'afternoon';
+// In a tall phone viewport even the high target uses fewer rays
+// than a landscape medium frame at 16:9.
+const levels=['low','medium','high'];
+const auto=!levels.includes(query.get('quality'));
+const quality=!auto?query.get('quality'):modest()?'low':
+  innerWidth>=1080||(innerHeight>=700&&innerWidth/innerHeight<=.56)?'high':'medium';
+const opening=Object.hasOwn(moments,query.get('moment'))?query.get('moment'):
+  query.has('form')||query.has('angle')?null:'sunrise';
+const start=opening?moments[opening].kind:kinds.includes(query.get('form'))?query.get('form'):'landscape';
+$('backend').value=backend;
+$('model').value=model;
+$('angle').value=angle;
+$('quality').value=auto?'auto':quality;
+$('model').onchange=$('backend').onchange=()=>{
+  const url=new URL(location.href);
+  url.searchParams.set('renderer',$('backend').value);
+  url.searchParams.set('model',$('model').value);
+  location.href=url;
+};
+for(const kind of kinds)$('kind').add(new Option(studies[kind].title,kind));
+$('kind').value=start;
+
+// The first look at the sky can take a WebGL driver many seconds. Show a
+// still of the same scene until then. It fits the opening view only.
+const poster=$('poster');
+poster.hidden=opening!=='sunrise';
+function unveil(){
+  if(poster.hidden)return;
+  poster.classList.add('done');
+  setTimeout(()=>{poster.hidden=true},800);
+}
+
+// Keep Three and the driver's synchronous parts of compilation off the
+// input thread. Only small view snapshots and explicit HDR exports cross it.
+async function offscreen(options){
+  const job=new Worker(new URL('./cloud-worker.js',import.meta.url),{type:'module'});
+  const replies=new Map();
+  let id=0,stopped;
+  job.onmessage=({data})=>{
+    const reply=replies.get(data.id);
+    if(!reply)return;
+    replies.delete(data.id);
+    if(data.error)reply.reject(new Error(data.error));
+    else reply.resolve(data.result);
+  };
+  job.onerror=job.onmessageerror=event=>{
+    event.preventDefault?.();
+    stopped=new Error(event.message||'Cloud worker unavailable');
+    if(!replies.size)fail(stopped);
+    for(const reply of replies.values())reply.reject(stopped);
+    replies.clear();
+    job.terminate();
+  };
+  function send(op,value,transfer=[]){
+    if(stopped)return Promise.reject(stopped);
+    return new Promise((resolve,reject)=>{
+      replies.set(++id,{resolve,reject});
+      try{job.postMessage({id,op,value},transfer)}
+      catch(error){replies.delete(id);reject(error)}
+    });
+  }
+  try{
+    const surface=canvas.transferControlToOffscreen();
+    await send('start',{...options,canvas:surface},[surface]);
+  }catch(error){
+    job.terminate();
+    throw error;
+  }
+  const view={},stats={};
+  let kind,reset=false,invalidate=false;
+  const study={
+    view,get kind(){return kind},get duration(){return kind==='landscape'||kind==='front'?20:14},
+    async select(next,angle,bank){
+      const initial=await send('select',{kind:next,angle,bank,view});
+      if(!initial)return false;
+      kind=next;
+      Object.assign(view,initial);
+      return true;
+    },
+    lighting(angle){lightView(view,kind,angle)},
+    reset(){resetView(view,kind);reset=true},
+    warm:()=>send('warm'),
+    sky:{
+      exportHDR:options=>send('export',options),
+      invalidateHistory(){invalidate=true}
+    }
+  };
+  async function paint(options){
+    const frame=send('paint',{...options,reset,invalidate});
+    reset=invalidate=false;
+    const result=await frame;
+    Object.assign(stats,result.stats);
+    stats.frameMs=result.frameMs;
+    return result.pending;
+  }
+  return {study,stats,paint,offscreen:true,dispose(){if(!stopped)job.postMessage({op:'dispose'})}};
+}
+
+async function startRenderer(){
+  try{return await launch()}
+  catch(error){
+    if(asked||backend==='webgl')throw error;
+    console.warn('WebGPU did not start, using WebGL 2.',error.message);
+    backend=$('backend').value='webgl';
+    const next=canvas.cloneNode();
+    canvas.replaceWith(next);
+    canvas=next;
+    return launch();
+  }
+}
+async function launch(){
+  const options={backend,quality,model,kind:start,bank:opening?moments[opening].bank??true:undefined,ratio:Math.min(1.5,devicePixelRatio)};
+  if(query.get('thread')!=='main'&&typeof Worker!=='undefined'&&canvas.transferControlToOffscreen){
+    try{return await offscreen(options)}
+    catch(error){
+      console.warn('Using the in-page cloud renderer.',error.message);
+      const next=canvas.cloneNode();
+      canvas.replaceWith(next);
+      canvas=next;
+    }
+  }
+  const {createCloudCanvas}=await import('./cloud-scene.js');
+  return createCloudCanvas({...options,canvas});
+}
+
+async function boot(){
+  const startTime=performance.now();
+  const lab=await startRenderer();
+  const {study}=lab;
+  const {view,sky}=study;
+  const paint=(dt=0)=>lab.paint({width:innerWidth,height:innerHeight,view,dt});
+  let rendering=false,redraw=false,revision=0;
+  let slow=0,samples=0;
+  // Automatic quality only ever steps down, and only on evidence from
+  // moving frames. A still view can take its time.
+  function govern(){
+    if($('quality').value!=='auto'||!(lab.stats.frameMs>0))return;
+    slow+=(lab.stats.frameMs-slow)*(samples?.08:1);
+    if(++samples<40||slow<(flying||cruise?15:28))return;
+    const i=levels.indexOf(view.quality);
+    if(i>0)view.quality=levels[i-1];
+    samples=0;
+  }
+  let moment=null,cruise=null,cruised=0;
+  let frame=0,last=0,flying=false,ready=false,saving=false,drag;
+  const pressed=(id,value)=>$(id).setAttribute('aria-pressed',String(value));
+  const pad=i=>String(i).padStart(2,'0');
+  function labels(){
+    const minutes=Math.round(view.hour*60);
+    document.querySelector('time').textContent=pad(Math.floor(minutes/60))+':'+pad(minutes%60);
+    $('hour').value=view.hour;
+    $('travel').value=Math.round(view.flight*1000);
+    for(const key of ['shadow','bank','wind'])pressed(key,view[key]);
+    pressed('fly',flying);
+    for(const key of Object.keys(moments))pressed('at-'+key,moment===key);
+    $('fly').textContent=flying?'Pause flight':view.flight===1?'Fly again':study.kind==='landscape'?'Fly 20 s':study.kind==='front'?'Walk closer':'Fly through';
+  }
+  function request(){
+    if(rendering){redraw=true;return}
+    if(!frame&&ready&&!document.hidden)frame=requestAnimationFrame(tick);
+  }
+  async function tick(now){
+    frame=0;
+    if(!ready||document.hidden)return;
+    const interval=flying||cruise||drag?1000/60:1000/30;
+    if(now-last<interval-1){request();return}
+    const elapsed=Math.max(0,now-last)/1000;
+    const dt=Math.min(.08,elapsed);
+    last=now;
+    if(flying){
+      view.flight=Math.min(1,view.flight+elapsed/study.duration);
+      if(view.flight===1)flying=false;
+    }
+    if(cruise){
+      cruised+=Math.min(.1,elapsed);
+      const [from,to]=cruise;
+      view.flight=from+(to-from)*(.5-.5*Math.cos(cruised*Math.PI/20));
+    }
+    labels();
+    rendering=true;
+    redraw=false;
+    let pending;
+    try{
+      pending=await paint(view.wind||flying||cruise?dt:0);
+      if(lab.drained)lab.stats.frameMs=await lab.drained();
+    }
+    catch(error){ready=false;fail(error)}
+    finally{rendering=false}
+    if(view.wind||flying||cruise)govern();else samples=0;
+    if(redraw||view.wind||flying||cruise||pending)request();
+  }
+  function saveLocation(){
+    const url=new URL(location.href);
+    url.searchParams.set('form',study.kind);
+    if($('quality').value==='auto')url.searchParams.delete('quality');
+    else url.searchParams.set('quality',view.quality);
+    if(moment)url.searchParams.set('moment',moment);else url.searchParams.delete('moment');
+    if($('angle').value!=='manual')url.searchParams.set('angle',$('angle').value);
+    history.replaceState(null,'',url);
+  }
+  // A preset place and light. Storms run, unless the visitor asked for
+  // less motion. In that case the flashes stay off as well.
+  function settleOn(name){
+    moment=name;
+    const calm=matchMedia('(prefers-reduced-motion: reduce)').matches;
+    cruise=calm?null:moments[name].cruise??null;
+    cruised=0;
+    const {hour,north,flight,rise=view.rise,bank=true,wind=false}=moments[name];
+    Object.assign(view,{hour,north,flight,rise,bank,shadow:false,
+      wind:wind&&!calm});
+    $('angle').value='manual';
+    $('detail').textContent=moments[name].detail;
+    saveLocation();
+  }
+  const visit=name=>show(moments[name].kind,name);
+  async function show(kind,name=null){
+    const ticket=++revision;
+    flying=ready=false;moment=cruise=null;
+    $('export').disabled=true;
+    status.textContent='Loading '+studies[kind].title+'…';
+    if(!await study.select(kind,name?'manual':$('angle').value,name?moments[name].bank??true:undefined)||ticket!==revision)return;
+    const i=kinds.indexOf(kind);
+    $('index').textContent=pad(i+1)+' / '+pad(kinds.length);
+    $('kind').value=kind;
+    $('name').textContent=studies[kind].title;
+    $('detail').textContent=studies[kind].detail;
+    if(name)settleOn(name);
+    else{view.wind=false;saveLocation()}
+    labels();
+    const pending=await paint();
+    if(lab.drained)await lab.drained();
+    if(ticket!==revision)return;
+    status.textContent='';
+    unveil();
+    $('export').disabled=saving;
+    ready=true;
+    if(view.wind||pending)request();
+  }
+  const jump=step=>show(kinds[(kinds.indexOf($('kind').value)+step+kinds.length)%kinds.length]).catch(fail);
+  function reset(){
+    flying=false;moment=cruise=null;
+    study.reset();
+    request();
+  }
+  await show(start,opening);
+  lab.stats.readyMs=performance.now()-startTime;
+  if(query.get('warm')!=='off')setTimeout(()=>study.warm().catch(()=>{}),900);
+  $('prev').onclick=()=>jump(-1);
+  $('next').onclick=()=>jump(1);
+  $('kind').onchange=event=>show(event.target.value).catch(fail);
+  $('quality').onchange=()=>{
+    const value=$('quality').value;
+    view.quality=value==='auto'?quality:value;
+    samples=0;saveLocation();request();
+  };
+  for(const key of Object.keys(moments))$('at-'+key).onclick=()=>visit(key).catch(fail);
+  $('home').onclick=reset;
+  $('bank').onclick=()=>{view.bank=!view.bank;request()};
+  $('wind').onclick=()=>{
+    view.wind=!view.wind;
+    request();
+  };
+  $('shadow').onclick=()=>{
+    flying=false;cruise=null;
+    view.flight=0;
+    view.shadow=!view.shadow;
+    sky.invalidateHistory();
+    request();
+  };
+  $('angle').onchange=()=>{
+    study.lighting($('angle').value);
+    saveLocation();request();
+  };
+  $('hour').oninput=()=>{moment=null;$('angle').value='manual';view.hour=Number($('hour').value);request()};
+  $('fly').onclick=()=>{
+    view.shadow=false;moment=cruise=null;
+    if(view.flight===1)view.flight=0;
+    flying=!flying;
+    last=performance.now();
+    request();
+  };
+  $('travel').oninput=()=>{
+    flying=view.shadow=false;moment=cruise=null;
+    view.flight=Number($('travel').value)/1000;
+    request();
+  };
+  canvas.onpointerdown=e=>{
+    if(e.button!==0)return;
+    drag={x:e.clientX,y:e.clientY,yaw:view.yaw,rise:view.rise};
+    canvas.setPointerCapture(e.pointerId);
+  };
+  canvas.onlostpointercapture=()=>{drag=null};
+  canvas.onpointermove=e=>{
+    if(!drag)return;
+    view.yaw=drag.yaw-(e.clientX-drag.x)*.006;
+    view.rise=clamp(drag.rise-(e.clientY-drag.y)*.004,-1.23,1.15);
+    request();
+  };
+  canvas.onwheel=e=>{
+    e.preventDefault();
+    view.zoom=clamp(view.zoom*Math.exp(e.deltaY*.001),.32,2.4);
+    request();
+  };
+  window.addEventListener('keydown',e=>{
+    if(e.ctrlKey||e.altKey||e.metaKey||e.target.matches('input,select'))return;
+    if(e.key==='ArrowRight')jump(1);
+    if(e.key==='ArrowLeft')jump(-1);
+    if(/^[1-7]$/.test(e.key))show(kinds[Number(e.key)-1]).catch(fail);
+    if(e.key==='Home')reset();
+    if(e.key.toLowerCase()==='h')document.body.classList.toggle('clean');
+    if(e.key==='Escape')document.body.classList.remove('clean');
+  });
+  $('export').onclick=async()=>{
+    if(!ready||saving)return;
+    const button=$('export'),width=Number($('size').value);
+    const name=study.kind+'-'+width+'.hdr';
+    button.disabled=saving=true;
+    button.textContent='Saving…';
+    try{
+      const data=await sky.exportHDR({width});
+      const link=document.createElement('a');
+      link.download=name;
+      link.href=URL.createObjectURL(new Blob([data],{type:'image/vnd.radiance'}));
+      link.click();
+      setTimeout(()=>URL.revokeObjectURL(link.href),30000);
+    }catch(error){fail(error)}
+    finally{
+      saving=false;
+      button.textContent='Save HDR ↓';
+      button.disabled=!ready;
+    }
+  };
+  window.addEventListener('resize',request);
+  document.addEventListener('visibilitychange',()=>{last=performance.now();request()});
+  window.addEventListener('pagehide',event=>{
+    if(event.persisted)return;
+    ready=false;
+    cancelAnimationFrame(frame);
+    revision++;
+    lab.dispose();
+  });
+  return {...lab,show,paint};
+}
+
+function fail(error){
+  console.error(error);
+  poster.hidden=true;
+  status.textContent=error.message;
+}
+export const ready=boot().catch(error=>{fail(error);throw error});
