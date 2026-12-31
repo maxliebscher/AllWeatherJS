@@ -69,3 +69,7 @@ test('the layered sky keeps both atmosphere modes within their original sampler 
     assert.equal(layers.wgsl.includes('fn airGlow'), atmosphere)
   }
 })
+
+test('the metering allocates neither closures nor arrays per call', () => {
+  assert.doesNotMatch(airExposure.toString(), /=>|\[0,0,0\]/)
+})

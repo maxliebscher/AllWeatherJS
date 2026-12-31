@@ -158,3 +158,81 @@ test('rejects unusable schedules', () => {
   assert.equal(empty.time, 2.5)
   assert.throws(() => empty.setTime('2'), TypeError)
 })
+
+test('after contact the channel is lit down to its end point', () => {
+  const effect = createDirectedStrikes({ scene: new Scene(), strikes: [
+    { time: 1, ground: true, forks: 0, start: { x: 0, y: 400, z: 0 }, end: { x: 0, y: 0, z: 0 } }
+  ] })
+  const camera = new PerspectiveCamera(60, 1, .1, 5000)
+  camera.position.set(0, 100, 500)
+  camera.updateMatrixWorld()
+  effect.setTime(1.05)
+  effect.update(camera)
+  const channel = effect.group.children.find(mesh => mesh.name.endsWith('channel'))
+  const { position, color } = channel.geometry.attributes
+  let lit = 0, checked = 0
+  for (let i = 0; i < channel.geometry.drawRange.count / 18 * 8; i++) {
+    // The lowest five metres of the trunk, without the ground arcs.
+    if (position.getY(i) > 5 || Math.hypot(position.getX(i), position.getZ(i)) > .5) continue
+    checked++
+    if (color.getZ(i) > 1) lit++
+  }
+  assert.ok(checked > 0 && lit === checked, lit + ' of ' + checked)
+  effect.dispose()
+})
+
+test('a narrow branch range leaves the trunk where it was, in both directions', () => {
+  const base = { time: 1, seed: 4, forks: 0 }
+  for (const [start, end] of [[300, 0], [0, 300]]) {
+    const item = { ...base, start: { x: 0, y: start, z: 0 }, end: { x: 40, y: end, z: 0 } }
+    for (const low of [100, 137, 181, 222]) {
+      const [plain] = createStrikeTimeline({ strikes: [item] }).channels
+      const [{ paths }] = createStrikeTimeline({ strikes: [
+        { ...item, branches: [{ height: [low, low + .1] }] }
+      ] }).channels
+      assert.deepEqual(paths[0], plain.paths[0])
+      const from = paths[plain.paths.length].points[0], points = paths[0].points
+      assert.ok(from.y >= low && from.y <= low + .1)
+      const gap = Math.min(...points.slice(1).map((b, i) => {
+        const a = points[i], d = ['x', 'y', 'z'].map(k => b[k] - a[k]), v = ['x', 'y', 'z'].map(k => from[k] - a[k])
+        const u = Math.min(1, Math.max(0, v.reduce((s, c, j) => s + c * d[j], 0) / d.reduce((s, c) => s + c * c, 0)))
+        return Math.hypot(...v.map((c, j) => c - u * d[j]))
+      }))
+      assert.ok(gap < 1e-9, 'branch leaves the trunk, gap ' + gap)
+    }
+  }
+})
+
+test('sampling and drawing active strikes creates no short lists', () => {
+  const effect = createDirectedStrikes({ scene: new Scene(), strikes })
+  const camera = new PerspectiveCamera(), state = { charge: 0 }, out = {}
+  const iterate = Array.prototype[Symbol.iterator], entries = Array.prototype.entries, values = Object.values
+  const known = new WeakSet()
+  let warm = true, lists = 0
+  // Lists of numbers or strings that did not exist in the warm-up frame.
+  const count = list => {
+    if (list.length >= 9 || typeof list[0] === 'object') return
+    if (warm) known.add(list)
+    else if (!known.has(list)) lists++
+  }
+  Array.prototype[Symbol.iterator] = function () { count(this); return iterate.call(this) }
+  Array.prototype.entries = function () { lists++; return entries.call(this) }
+  Object.values = object => { lists++; return values(object) }
+  const frame = time => {
+    effect.setTime(time)
+    effect.applyTo(state, out)
+    effect.update(camera)
+  }
+  try {
+    frame(1.05)
+    warm = false
+    lists = 0
+    frame(1.06)
+  } finally {
+    Array.prototype[Symbol.iterator] = iterate
+    Array.prototype.entries = entries
+    Object.values = values
+  }
+  assert.equal(lists, 0)
+  effect.dispose()
+})

@@ -99,3 +99,42 @@ test('rejects missing renderers, scenes, cameras and weather states', async () =
   assert.ok(field.advect(state, 0) === undefined);
   field.dispose();
 });
+
+test('dispose before the first particles holds until a new scene is attached',async()=>{
+  const field=await createSquall(renderer()),camera=new PerspectiveCamera(),group=new Group();
+  field.attach(group);
+  field.dispose();
+  field.update(camera,weather({rain:.8}),null,'low');
+  assert.equal(group.children.length,0);
+  assert.equal(field.count,0);
+  field.attach(group);
+  field.update(camera,weather({rain:.8}),null,'low');
+  assert.equal(group.children.length,1);
+  field.dispose();
+  field.update(camera,weather({rain:.8}),null,'low');
+  assert.equal(group.children.length,0);
+});
+
+test('particles without an attached scene are refused clearly and nothing is kept',async()=>{
+  const field=await createSquall(renderer()),camera=new PerspectiveCamera(),group=new Group();
+  assert.throws(()=>field.update(camera,weather({rain:.8}),null,'low'),/Attach a scene/);
+  field.attach(group);
+  field.update(camera,weather({rain:.8}),null,'low');
+  assert.equal(group.children.length,1);
+  field.dispose();
+});
+
+test('a WebGPURenderer on its WebGL 2 backend is refused',async()=>{
+  let initialised=false;
+  await assert.rejects(createSquall({isWebGPURenderer:true,async init(){initialised=true},
+    backend:{isWebGLBackend:true}}),/Use WebGLRenderer/);
+  assert.equal(initialised,true);
+});
+
+test('the node material ignores scene fog like the WebGL material',async()=>{
+  const field=await createSquall({isWebGPURenderer:true,domElement:{height:720}}),group=new Group();
+  field.attach(group);
+  field.update(new PerspectiveCamera(),weather({rain:.8}),null,'low');
+  assert.equal(group.children[0].material.fog,false);
+  field.dispose();
+});

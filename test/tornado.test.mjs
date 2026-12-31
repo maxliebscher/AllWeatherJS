@@ -5,6 +5,7 @@ import { PerspectiveCamera, Scene, Vector3 } from 'three'
 import { createVortex } from '../src/weather.js'
 import { column, debrisAt, windAt } from '../src/weather/vortex.js'
 import { createTornado } from '../src/tornado.js'
+import * as root from 'allweatherjs'
 import { airSize } from '../src/weather/solar-air.js'
 import { volumeWidth } from '../src/clouds/noise.js'
 
@@ -147,4 +148,37 @@ test('the shader avoids what the WGSL translation gets wrong', () => {
   assert.doesNotMatch(readFileSync(new URL('../src/clouds/density.js', import.meta.url), 'utf8'), /\batan\(/)
   // Reserved in WGSL but valid in GLSL.
   assert.doesNotMatch(glsl, /\b(?:float|int|vec[234])\s+(?:target|from|ref|move|self|type|use|with|module|match|resource)\b/)
+})
+
+test('the package root exports the vortex', () => {
+  assert.equal(root.createVortex, createVortex)
+})
+
+test('node material without scene fog, and no WebGL 2 backend of WebGPURenderer', async () => {
+  await assert.rejects(createTornado({ scene: new Scene(), fields, renderer: {
+    isWebGPURenderer: true, async init() {}, backend: { isWebGLBackend: true } } }), /Use WebGLRenderer/)
+  const tornado = await createTornado({ scene: new Scene(), fields, renderer: { isWebGPURenderer: true } })
+  assert.equal(tornado.group.children[0].material.fog, false)
+  tornado.dispose()
+})
+
+test('evaluating the column and its debris creates no key lists', () => {
+  const vortex = createVortex(shape), now = vortex.at(9), out = {}
+  const iterate = Array.prototype[Symbol.iterator], known = new WeakSet()
+  const run = () => { for (let i = 0; i < 20; i++) debrisAt(vortex, i, 9, vortex.at(9, now), out) }
+  let warm = true, lists = 0
+  Array.prototype[Symbol.iterator] = function () {
+    if (typeof this[0] === 'string') {
+      if (warm) known.add(this)
+      else if (!known.has(this)) lists++
+    }
+    return iterate.call(this)
+  }
+  try {
+    run()
+    warm = false
+    run()
+  } finally { Array.prototype[Symbol.iterator] = iterate }
+  assert.equal(lists, 0)
+  assert.ok(!debrisAt.toString().includes('=>'), 'no closure per piece')
 })
