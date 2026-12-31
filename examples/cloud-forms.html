@@ -1,0 +1,154 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width,initial-scale=1">
+  <title>Cloud forms · AllWeatherJS</title>
+  <link rel="icon" href="../assets/sky-CpGglbmp.svg">
+  <style>
+    *{box-sizing:border-box}
+    :root{font:14px/1.45 system-ui,sans-serif;color:#fffaf0;background:#223b58;--pad:clamp(16px,3vw,48px);--sun:#ffdf9a}
+    body{margin:0;min-height:100dvh;display:flex;flex-direction:column;justify-content:space-between}
+    canvas{display:block;position:fixed;inset:0;width:100%;height:100%;cursor:grab;touch-action:none}
+    canvas:active{cursor:grabbing}
+    body:after{content:"";position:fixed;inset:0;background:linear-gradient(180deg,#071b3359,transparent 35%,transparent 70%,#07152480);
+      pointer-events:none}
+    header,footer,section,output{position:relative;z-index:1}
+    header,footer,nav,.tools,.save,label,.row,a{display:flex;align-items:center}
+    header{justify-content:space-between;gap:12px;padding:22px var(--pad) 0}
+    a{color:inherit;text-decoration:none;font-weight:650;gap:10px;font-size:16px;letter-spacing:-.4px}
+    a svg{width:32px;height:32px}
+    .tools,.row{gap:7px;flex-wrap:wrap}
+    button,select,input{font:inherit;color:inherit;cursor:pointer;accent-color:var(--sun)}
+    button,select,.save{border:1px solid #fff4;border-radius:10px;background:#10273d99;padding:8px 12px;
+      min-height:38px;line-height:1.2;font-size:13px;font-weight:550}
+    button:hover,select:hover{background:#36536c}
+    button:disabled{opacity:.6;cursor:progress}
+    button[aria-pressed=true],#export{color:#172834;background:var(--sun);border-color:transparent}
+    button[aria-pressed=true]:hover,#export:hover{background:#ffedc5}
+    :focus-visible{outline:3px solid #fff;outline-offset:3px}
+    option{background:#152c43;color:white}
+    .save{padding:0;border:none}
+    .save select{background:transparent;border:0;padding:6px}
+    section{margin:clamp(12px,4vh,54px) var(--pad) auto;width:clamp(210px,19vw,300px);text-shadow:0 1px 12px #11284070}
+    nav{gap:10px;font:600 11px/1.4 ui-monospace,monospace;letter-spacing:.13em}
+    nav button{border-radius:50%;width:34px;min-height:34px;padding:0;font:20px/1 system-ui}
+    h1{position:relative;margin:14px 0 7px;font:400 clamp(29px,3.22vw,55px)/1.02 Georgia,serif;letter-spacing:-.035em;text-wrap:balance}
+    h1 select{position:absolute;inset:0;width:100%;height:100%;opacity:0}
+    h1:focus-within{text-decoration:underline;text-underline-offset:.14em}
+    #name:after{content:'⌄';font:20px system-ui;margin-left:.45em;vertical-align:middle}
+    p{margin:0;font-size:14px;max-width:29ch;color:#fff;text-shadow:0 1px 7px #122942}
+    footer{margin:0 auto max(20px,env(safe-area-inset-bottom));background:#0b1c2bd9;border:1px solid #ffffff3d;
+      border-radius:17px;padding:10px;gap:14px;max-width:calc(100% - 2*var(--pad));flex-wrap:wrap;
+      box-shadow:0 6px 26px #0e162a30;backdrop-filter:blur(14px);justify-content:center}
+    footer button{background:#e8f3ff0b;border-color:#fff2}
+    .moments{flex:1 0 100%;justify-content:center;padding-bottom:9px;border-bottom:1px solid #fff2}
+    footer{row-gap:9px}
+    footer .row{flex-wrap:nowrap}
+    footer .moments{flex-wrap:wrap}
+    label{gap:9px;font-size:13px}
+    input[type=range]{width:clamp(84px,10vw,155px);margin:0;height:32px}
+    time{font:13px ui-monospace,monospace}
+    #travel{width:clamp(70px,8vw,125px)}
+    output{position:fixed;left:50%;top:52%;transform:translate(-50%,-50%);background:#10273de6;
+      border-radius:12px;padding:14px 18px;text-align:center;max-width:90vw}
+    output:empty{display:none}
+    #poster{position:fixed;inset:0;width:100%;height:100%;object-fit:cover;pointer-events:none;transition:opacity .7s}
+    #poster.done{opacity:0}
+    @media(prefers-reduced-motion:reduce){#poster{transition:none}}
+    body.clean header,body.clean footer,body.clean section,body.clean:after{visibility:hidden}
+    @media(max-width:960px){
+      header{flex-wrap:wrap;padding-top:14px}
+      .tools{gap:5px}
+      button,select{font-size:12px;padding:7px}
+      footer{gap:8px}
+      section{width:min(215px,37vw)}
+      p{font-size:13px}
+    }
+    @media(max-width:620px) and (orientation:portrait){
+      header{gap:8px}
+      header a{font-size:14px}
+      section{margin-top:14px;width:auto}
+      h1{margin-top:8px;font-size:34px}
+      p{max-width:36ch}
+      footer{padding:7px;justify-content:space-evenly;max-width:calc(100% - 16px);margin-bottom:8px}
+      .moments{display:grid;grid-template-columns:repeat(4,1fr);gap:5px;padding-bottom:7px}
+      footer button{padding:7px 9px}
+      button,select,.save{min-height:32px}
+      .tools{justify-content:flex-start}
+      .row,.tools{justify-content:center}
+      #travel{width:64px}
+    }
+    @media(max-height:570px),(max-width:760px) and (orientation:landscape){
+      header{padding-top:8px}
+      section{margin-top:10px}
+      h1{font-size:24px;margin-top:6px}
+      p{display:none}
+      footer{margin-bottom:8px;gap:6px;padding:5px}
+      input[type=range]{width:74px}
+    }
+  </style>
+  <script type="module" crossorigin src="../assets/cloud-forms-C92HV_lj.js"></script>
+  <link rel="modulepreload" crossorigin href="../assets/modulepreload-polyfill-P2Xu9kJm.js">
+  <link rel="modulepreload" crossorigin href="../assets/solar-air-Bjd3jApp.js">
+  <link rel="modulepreload" crossorigin href="../assets/solar-DWPO8Xz8.js">
+  <link rel="modulepreload" crossorigin href="../assets/cloud-views-uPEsx9eL.js">
+  <link rel="modulepreload" crossorigin href="../assets/preload-helper-HclGiUj8.js">
+</head>
+<body>
+  <canvas tabindex="0" aria-label="Drag to orbit, scroll to approach. Use the arrow keys to switch clouds."></canvas>
+  <img id="poster" src="../assets/cloud-forms-5aQVaigz.webp" alt="" hidden>
+  <header>
+    <a href="../index.html" aria-label="AllWeatherJS weather station">
+      <svg viewBox="0 0 36 36" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" aria-hidden="true">
+        <circle cx="23" cy="12" r="6.5" fill="#ffdf9a" stroke="none"/>
+        <path d="M7 25a5 5 0 0 1 1-10 8 8 0 0 1 15 1 5 5 0 0 1 4 9H7Zm2 5h14"/>
+      </svg>AllWeatherJS
+    </a>
+    <div class="tools">
+      <select id="backend" aria-label="Renderer"><option value="webgpu">WebGPU</option><option value="webgl">WebGL2</option></select>
+      <select id="quality" aria-label="Cloud quality"><option value="auto">Auto</option><option value="low">Low</option><option value="medium">Medium</option><option value="high">High</option></select>
+      <select id="model" aria-label="Indirect light"><option value="analytic">Analytic light</option><option value="neural">Neural light</option></select>
+      <div class="save">
+        <select id="size" aria-label="HDR resolution"><option value="2048">2K</option><option value="4096">4K</option></select>
+        <button id="export" disabled>Save HDR ↓</button>
+      </div>
+    </div>
+  </header>
+  <section>
+    <nav aria-label="Cloud forms">
+      <button id="prev" aria-label="Previous cloud">‹</button>
+      <span id="index">CLOUD FORMS</span>
+      <button id="next" aria-label="Next cloud">›</button>
+    </nav>
+    <h1><span id="name">Cloud forms</span><select id="kind" aria-label="Cloud form"></select></h1>
+    <p id="detail"></p>
+  </section>
+  <output role="status">Preparing the sky…</output>
+  <footer>
+    <div class="row moments" role="group" aria-label="Place and time of day">
+      <button id="at-sunrise">Sunrise</button><button id="at-midday">Midday</button>
+      <button id="at-close">Close up</button><button id="at-inside">Inside</button><button id="at-above">Above</button>
+      <button id="at-dusk">Dusk</button><button id="at-storm">Storm</button>
+    </div>
+    <div class="row">
+      <button id="fly" aria-pressed="false">Fly through</button>
+      <input id="travel" type="range" min="0" max="1000" value="0" aria-label="Flight position">
+      <button id="home">Reset view</button>
+    </div>
+    <div class="row">
+      <button id="wind" aria-pressed="false">Wind</button>
+      <button id="bank" aria-pressed="false">Layers</button>
+      <button id="shadow" aria-pressed="false">Ground shadow</button>
+    </div>
+    <div class="row">
+      <select id="angle" aria-label="Sun angle">
+        <option value="afternoon">Afternoon</option><option value="noon">Noon</option>
+        <option value="side">Low side</option><option value="back">Backlit</option>
+        <option disabled value="manual">Custom</option>
+      </select>
+      <label>Sun <input id="hour" type="range" min="5" max="19.5" step=".05" value="17.3"><time>17:18</time></label>
+    </div>
+  </footer>
+</body>
+</html>
