@@ -1,3 +1,4 @@
+import { readFileSync, readdirSync } from 'node:fs'
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import {createWeather,createStormFront,createWeatherModule} from 'allweatherjs';
@@ -80,3 +81,16 @@ test('invalid cloud dimensions, layer weights and wind axes fail before drawing'
   spec.shower.z=0;
   assert.equal(s.cloudscape.shower.z,shower.z);
 });
+
+test('no shader calls smoothstep with reversed or equal edges', () => {
+  const root = new URL('../src/', import.meta.url), found = []
+  const number = '\\s*(-?(?:\\d+\\.?\\d*|\\.\\d+))\\s*'
+  const call = new RegExp('smoothstep\\(' + number + ',' + number + ',', 'g')
+  for (const name of readdirSync(root, { recursive: true })) {
+    if (!name.endsWith('.js')) continue
+    for (const [text, low, high] of readFileSync(new URL(name.replaceAll('\\', '/'), root), 'utf8').matchAll(call)) {
+      if (+low >= +high) found.push(name + ': ' + text)
+    }
+  }
+  assert.deepEqual(found, [])
+})

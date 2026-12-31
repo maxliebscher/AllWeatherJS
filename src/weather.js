@@ -204,7 +204,7 @@ export function createWeather({
       Object.assign(s,patch);
       if('rain' in patch)s.front=patch.rain;
       wind();
-      if(s.cloudscape?.shower)s.rain=s.front*rainFactor(eye);
+      if(map||s.cloudscape?.shower)s.rain=s.front*rainFactor(eye);
       if(flashes&&s.storm<.15)flash(s);
       illuminate(s,latitude,north);
     }
@@ -240,7 +240,7 @@ export function createWeather({
     if(active||map||s.cloudscape?.shower)update(0,eye);else wind();
   }
   if(stormFront!==null)setStormFront(stormFront);else update(0);
-  if(s.cloudscape?.shower)s.wetness=s.leafWater=s.fabric=s.rain;
+  if(map||s.cloudscape?.shower)s.wetness=s.leafWater=s.fabric=s.rain;
   return {state:s,set,setHour,setDirection,setStormFront,update,
     get stormFront(){return active},get preset(){return name}};
 }

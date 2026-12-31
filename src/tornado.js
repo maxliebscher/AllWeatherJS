@@ -264,6 +264,12 @@ export async function createTornado({
   if (![detail, density].every(x => Number.isFinite(x) && x > 0)) {
     throw new RangeError('Expected positive detail and density')
   }
+  if (renderer.isWebGPURenderer) {
+    await renderer.init?.()
+    if (renderer.backend && !renderer.backend.isWebGPUBackend) {
+      throw new Error('Use WebGLRenderer when native WebGPU is unavailable')
+    }
+  }
   const vortex = createVortex(shape)
   fields ??= await prepareSky()
   checkFields(fields)
@@ -408,11 +414,14 @@ export async function createTornado({
     }
     pieces.count = count
     pieces.visible = count > 0
-    for (const a of [pieces.instanceMatrix, pieces.instanceColor]) {
-      a.clearUpdateRanges()
-      a.addUpdateRange(0, count * a.itemSize)
-      a.needsUpdate = true
-    }
+    upload(pieces.instanceMatrix, count)
+    upload(pieces.instanceColor, count)
+  }
+
+  function upload(attribute, count) {
+    attribute.clearUpdateRanges()
+    attribute.addUpdateRange(0, count * attribute.itemSize)
+    attribute.needsUpdate = true
   }
 
   function cast() {

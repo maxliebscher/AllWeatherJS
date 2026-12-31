@@ -93,6 +93,7 @@ function recordingRenderer() {
       const mesh = scene.children[0]
       assert.ok(mesh.material.isNodeMaterial)
       assert.equal(mesh.material.depthWrite || mesh.material.depthTest, false)
+      assert.equal(mesh.material.fog, false, 'sky passes ignore scene fog')
       mesh.onBeforeRender()
       const target = this.current[0]
       passes.push({ mesh, target, viewport: target.viewport.toArray() })

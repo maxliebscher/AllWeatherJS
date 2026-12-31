@@ -153,3 +153,16 @@ test('ending a storm cancels its diffuse pulse, including an immediate restart',
   assert.equal(events.length,2);
   assert.equal(events[1].id,2);
 });
+
+test('local rain applies to immediate controls and to the surfaces at the start',()=>{
+  const dry={x:0,z:0};
+  let seed=0;
+  while(createWeather({preset:'rain',localRain:true,seed}).state.rain>0)seed++;
+  const rainy=createWeather({preset:'rain',localRain:true,seed}).state;
+  assert.deepEqual([rainy.front,rainy.wetness,rainy.leafWater,rainy.fabric],[presets.rain.rain,0,0,0]);
+  const w=createWeather({preset:'clear',localRain:true,seed});
+  w.update(0,dry);
+  w.set('rain',{immediate:true});
+  assert.equal(w.state.front,presets.rain.rain);
+  assert.equal(w.state.rain,0);
+});
