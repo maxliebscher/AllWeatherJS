@@ -28,7 +28,7 @@ export const terrainMatte=Symbol('terrainMatte');
 // Shared by the trace and both receivers. The near reference is 1/16
 // of the clear distance, close to the visible wall at the field scale.
 export const terrainProfile=Object.freeze({
-  near:750,clear:12000,inner:20500,outer:25000,
+  near:750,clear:12000,inner:24500,outer:29000,
   ridgeStart:24000,ridgeEnd:46000,fadeStart:3500,fadeEnd:11200
 });
 const {near,clear,inner,outer,ridgeStart,ridgeEnd,fadeStart,fadeEnd}=terrainProfile;

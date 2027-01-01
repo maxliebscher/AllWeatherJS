@@ -1,4 +1,4 @@
-// The camera work of the 32 s film. It flies through the same renderer as
+// The camera work of the 30 s film. It flies through the same renderer as
 // the visitor. Three sets follow each other, and both changes happen while
 // the eye is deep inside a cloud.
 import {formWeight,sites,stormEvents} from './free-flight.js';
@@ -8,7 +8,7 @@ const ease=(t,a,b)=>{const k=clamp((t-a)/(b-a));return k*k*(3-2*k)};
 const box=(x,y,z)=>({x,y,z});
 const cumulus=(position,size,bearing,density=2.2)=>({name:'film',kind:'congestus',position,size,bearing,density});
 const [storm,tower,waves,pouches,lens]=sites;
-export const length=32;
+export const length=30;
 export const sets=[
   {from:0,slots:[tower,
     cumulus(box(6100,2350,4300),box(3900,3500,3300),150),
@@ -26,11 +26,11 @@ export const sets=[
 // Seconds, then metres. Each set has its own path.
 const paths=[
   [[-1,4100,415,9500],[0,4000,425,8750],[1.5,3880,450,7670],[3,3720,590,6700],[4.3,3540,890,5960],[5.6,3330,1360,5370],[7,3020,1960,4870],[8.3,2600,2470,4450],
-    [9.5,2100,2780,4010],[10.5,1600,2900,3600],[11.5,1100,2960,3180],[12.5,700,3000,2500]],
-  [[10.5,1600,2900,3600],[11.5,1100,2960,3180],[12.5,720,3020,2480],[13.4,600,3110,1700],[14.6,620,3290,600],[16,800,3470,-900],
+    [9.3,2270,2760,3960],[10.1,1940,2870,3480],[10.9,1560,2930,3060],[11.7,1120,2980,2640],[12.5,780,3010,2160]],
+  [[10.1,1940,2870,3480],[10.9,1560,2930,3060],[11.7,1120,2980,2640],[12.5,780,3020,2160],[13.4,600,3110,1700],[14.6,620,3290,600],[16,800,3470,-900],
     [17,1010,3520,-2050],[18,1210,3530,-3250],[19,1400,3540,-4400]],
-  [[17,6050,4700,-4500],[18,5800,4520,-5250],[19.3,5430,4330,-6300],[20.8,4980,4500,-7500],[22.3,4420,4600,-8800],[24,3700,4330,-10250],
-    [25.7,3080,3800,-11600],[27.4,2640,3300,-12700],[29,2420,3050,-13350],[32,2250,2960,-13900],[34,2170,2940,-14150]]
+  [[17,6050,4700,-4500],[18,5800,4520,-5250],[19.3,5430,4330,-6300],[20.8,4980,4500,-7500],[22.3,4420,4600,-8800],[23.7,3750,4370,-10150],
+    [25,3130,3860,-11500],[26.3,2670,3370,-12600],[27.6,2420,3080,-13300],[30,2230,2960,-13900],[32,2150,2940,-14150]]
 ];
 // Natural cubic spline: speed and acceleration stay continuous.
 function spline(points,axis){
@@ -62,7 +62,12 @@ function heading(k,t){
 }
 const glance=[t=>key(t,[0,.1],[4,.12],[7,.2],[9,0]),t=>key(t,[11,0],[13.3,0],[14.6,.16],[16.5,0],[18,0]),t=>key(t,[18,0],[20,.1],[23,0])];
 // Flashes in the last part: index of the event and the moment it starts.
-export const flashes=[[23.3,0],[25,1],[26.5,4],[28,3],[30,5]];
+export const flashes=[[22.6,0],[23.9,1],[25.1,4],[26.9,5]];
+// The last stroke reaches the ground and lights the whole scene.
+const finale={...stormEvents[5],x:500,z:3600,y:2100,spread:13,strength:1,reach:9000,light:2.2};
+// Arrival, distance, direction and strength of the thunder. The sources lie
+// 11 to 15 km away, so these strokes fell more than half a minute earlier.
+export const thunder=[[19.4,15000,-.4,.9],[23.4,13500,-.2,1],[27.4,11500,-.1,1]];
 // The two sets overlap by half a second. The film blends them while both
 // pictures show the inside of a cloud.
 export const overlap=.3;
@@ -70,10 +75,10 @@ export function at(t,k=setAt(t)){
   const [x,y,z]=curves[k].map(f=>f(t)),way=heading(k,t);
   let yaw=way.yaw+glance[k](t),pitch=way.pitch*.8;
   if(k===2){
-    const s=sets[2].slots[0].position,w=ease(t,22.5,26);
+    const s=sets[2].slots[0].position,w=ease(t,22,24.8);
     yaw+=turn(yaw,Math.atan2(x-s.x,z-s.z)-.13)*w;
-    pitch+=(key(t,[22,.12],[27,.1],[29,.07])-pitch)*w;
-    pitch+=.13*ease(t,18.8,20.3)*(1-ease(t,22,24));
+    pitch+=(key(t,[22,.12],[25.5,.09],[27.5,.06])-pitch)*w;
+    pitch+=.13*ease(t,18.8,20.3)*(1-ease(t,21.6,23.6));
   }else if(k===0){
     // Past the wall with the eyes on it, not on the sky above.
     const w=.8*ease(t,2.6,4.6)*(1-ease(t,8.6,10.4)),height=key(t,[2.6,2900],[5.5,2500],[8.5,3100]);
@@ -82,14 +87,14 @@ export function at(t,k=setAt(t)){
     pitch+=.07*ease(t,.3,2)*(1-ease(t,3,5));
   }
   const rate=turn(heading(k,t-.25).yaw,heading(k,t+.25).yaw)/.5;
-  const roll=clamp(rate*1.25,-.5,.5)*(k===2?1-ease(t,27,30):1);
+  const roll=clamp(rate*1.25,-.5,.5)*(k===2?1-ease(t,25.5,28):1);
   const light=k===0?{hour:key(t,[0,4.86],[4,4.98],[9,5.14]),north:-50,storm:0}:
     k===1?{hour:key(t,[11,18.72],[18,18.85]),north:-14,storm:0}:
-    {hour:key(t,[18,19.11],[21.5,19.2],[25,19.56]),north:26,storm:ease(t,21.5,23)};
+    {hour:key(t,[18,19.11],[22,19.2],[27,19.36]),north:26,storm:ease(t,20.8,22.6)};
   let hit=flashes[0];
   for(const flash of flashes)if(t>=flash[0]-.116)hit=flash;
   const index=hit[1],age=t<flashes[0][0]-.116?2.4:t-hit[0];
-  return {set:k,direct:{slots:true,eye:{x,y,z,yaw,pitch,roll,boost:0,speed:400},light,fov:key(t,[0,52],[4,56],[9,62],[14,58],[20,62],[24,54],[29,58]),
-    strike:{index,lap:0,age},weights:[1,1,1,1].map(formWeight)}};
+  return {set:k,direct:{slots:true,eye:{x,y,z,yaw,pitch,roll,boost:0,speed:400},light,fov:key(t,[0,52],[4,56],[9,62],[14,58],[20,62],[23.5,54],[27.5,58]),exposure:key(t,[17.6,1],[18.3,.62],[18.7,.62],[19.6,1],[25,1],[27,1.25]),
+    strike:{index,lap:0,age,...index===5&&{event:finale}},weights:[1,1,1,1].map(formWeight)}};
 }
 export {stormEvents,storm};

@@ -127,9 +127,12 @@ async function receiver(sky,native,terrain,flash,matte){
   const beam=new T.Color(),fill=new T.Color(),sun=new T.Vector3();
   const mask={value:0},range={value:1},reach={value:1};
   const wind={value:new T.Vector2()},time={value:0},gusts={value:0};
+  // Land below this height lies under a lake. `mirror` takes a world
+  // direction to the screen, where the sky of this frame is looked up.
+  const lake={value:-1e5},mirror={value:new T.Matrix4()},taps=[[.004,.36],[.016,.28],[.038,.21],[.075,.15]];
   let material;
   if(native){
-    const [{MeshBasicNodeMaterial},{uniform,texture,attribute,normalWorld,positionLocal,positionWorld,cameraPosition,vec2,screenUV,smoothstep,mix},
+    const [{MeshBasicNodeMaterial},{uniform,texture,attribute,normalWorld,positionGeometry,positionLocal,positionWorld,vec3,vec4,cameraPosition,vec2,screenUV,smoothstep,mix},
       {createCloudShadow},{createAirPerspective}]=await Promise.all([
       import('three/webgpu'),import('three/tsl'),import('../src/gpu/shadow.js'),import('../src/gpu/air.js')]);
     material=new MeshBasicNodeMaterial();
@@ -139,8 +142,22 @@ async function receiver(sky,native,terrain,flash,matte){
     const {gustAt,strikeLight}=await fieldLight({map,wind,time,flash});
     const waves=mix(1,gustAt(positionLocal.xz).mul(.62).add(.7),uniform(0).onRenderUpdate(()=>gusts.value));
     const light=uniform(fill).add(uniform(beam).mul(slope).mul(shadow().oneMinus())).mul(waves).add(strikeLight(positionWorld,normalWorld));
-    const land=air(texture(map).rgb.mul(attribute('color','vec3')).mul(light));
     const cloud=texture(sky.reflection.skyTexture.value);
+    const level=uniform(0).onRenderUpdate(()=>lake.value),lens=uniform(mirror.value);
+    material.positionNode=vec3(positionGeometry.x,positionGeometry.y.max(level),positionGeometry.z);
+    const view=positionWorld.sub(cameraPosition).normalize(),spot=positionWorld.xz;
+    const ripple=texture(map,spot.div(930)).rg.add(texture(map,spot.yx.div(vec2(-370,370))).rg).sub(1.41).mul(.035);
+    let mirrored=vec3(0);
+    for(const [lift,weight] of taps){
+      const clip=lens.mul(vec4(view.x.add(ripple.x),view.y.negate().max(0).add(lift).add(ripple.y.abs()),view.z,0));
+      const at=clip.xy.div(clip.w.max(.001)).mul(.5).add(.5),edge=at.min(at.oneMinus());
+      const seen=smoothstep(.002,.066,edge.x.min(edge.y)).mul(clip.w.greaterThan(.01).select(1,0));
+      mirrored=mirrored.add(mix(uniform(sky.reflection.waterHorizon.value),cloud.sample(at.clamp(0,1)).level(0).rgb,seen).mul(weight));
+    }
+    const fresnel=view.y.negate().max(0).add(.03).oneMinus().clamp(0,1).pow(5).mul(.98).add(.02);
+    const water=mix(light.mul(vec3(.012,.026,.03)),mirrored,fresnel);
+    const shore=smoothstep(level.sub(3),level,positionGeometry.y).oneMinus();
+    const land=air(mix(texture(map).rgb.mul(attribute('color','vec3')).mul(light),water,shore));
     const above=uniform(0).onRenderUpdate(()=>{
       cloud.value=sky.reflection.skyTexture.value;
       return mask.value;
@@ -161,22 +178,36 @@ async function receiver(sky,native,terrain,flash,matte){
     material.opacityNode=opacity;
     material.colorNode=mix(land,layer.rgb.add(land.mul(through)),above.mul(cover).div(opacity.max(.00001)));
   }else{
+    const lakeSurface=/*glsl*/`
+      vec3 view=normalize(groundPoint-cameraPosition),mirrored=vec3(0.);
+      vec2 ripple=.035*(texture2D(map,groundPoint.xz/930.).rg+texture2D(map,groundPoint.zx/vec2(-370.,370.)).rg-1.41);
+      ${taps.map(([lift,weight])=>`{
+        vec4 clip=mirror*vec4(view.x+ripple.x,max(0.,-view.y)+${lift}+abs(ripple.y),view.z,0.);
+        vec2 at=.5+.5*clip.xy/max(.001,clip.w),edge=min(at,1.-at);
+        float seen=clip.w>.01?smoothstep(.002,.066,min(edge.x,edge.y)):0.;
+        mirrored+=${weight}*mix(waterHorizon,textureLod(skyLayer,clamp(at,0.,1.),0.).rgb,seen);
+      }`).join('')}
+      float fresnel=.02+.98*pow(clamp(.97-max(0.,-view.y),0.,1.),5.);
+      vec3 water=mix(lit*vec3(.012,.026,.03),mirrored,fresnel);
+      diffuseColor.rgb=mix(water,diffuseColor.rgb,smoothstep(lake-3.,lake,bed));`;
     material=new T.MeshBasicMaterial({vertexColors:true,map});
     material.onBeforeCompile=shader=>{
       Object.assign(shader.uniforms,sky.shadowUniforms,sky.airUniforms,{beam:{value:beam},fill:{value:fill},sun:{value:sun},
         skyLayer:sky.reflection.skyTexture,terrain:{value:matte},above:mask,range,
-        strikePlace:{value:flash.position},strikeColour:{value:flash.color},strikeReach:reach});
-      const varyings='varying vec3 groundPoint,groundNormal; varying vec4 groundClip; varying float ridgeRange;\n';
+        strikePlace:{value:flash.position},strikeColour:{value:flash.color},strikeReach:reach,
+        lake,mirror,waterHorizon:sky.reflection.waterHorizon});
+      const varyings='varying vec3 groundPoint,groundNormal; varying vec4 groundClip; varying float ridgeRange,bed; uniform float lake;\n';
       shader.vertexShader=varyings+shader.vertexShader.replace(
-        '#include <begin_vertex>','#include <begin_vertex>\n groundPoint=(modelMatrix*vec4(position,1.)).xyz;'+
+        '#include <begin_vertex>','#include <begin_vertex>\n bed=position.y;transformed.y=max(bed,lake);groundPoint=(modelMatrix*vec4(transformed,1.)).xyz;'+
         'groundNormal=mat3(modelMatrix)*normal;groundClip=projectionMatrix*viewMatrix*vec4(groundPoint,1.);'+
         'ridgeRange=length(position.xz);');
-      shader.fragmentShader=varyings+'uniform vec3 beam,fill,sun,strikePlace,strikeColour;uniform float strikeReach;uniform sampler2D skyLayer;uniform float above,range;\n'+
+      shader.fragmentShader=varyings+'uniform vec3 beam,fill,sun,strikePlace,strikeColour;uniform float strikeReach;uniform sampler2D skyLayer;uniform float above,range;uniform mat4 mirror;uniform vec3 waterHorizon;\n'+
         shadowLookup+airPerspective+terrainRange+shader.fragmentShader.replace(
         '#include <color_fragment>','#include <color_fragment>\n vec3 up=normalize(groundNormal),leg=strikePlace-groundPoint;'+
         'float facing=max(0.,.2+.8*dot(up,normalize(leg)));'+
         'vec3 strike=strikeColour*(facing/(1.+dot(leg,leg)/(strikeReach*strikeReach))+.05);'+
-        'diffuseColor.rgb*=fill+beam*max(0.,dot(up,sun))*(1.-cloudShadow(groundPoint))+strike;'+
+        'vec3 lit=fill+beam*max(0.,dot(up,sun))*(1.-cloudShadow(groundPoint))+strike;diffuseColor.rgb*=lit;'+
+        lakeSurface+
         'vec2 screen=.5+.5*groundClip.xy/groundClip.w;'+
         'diffuseColor.rgb=awAerial(diffuseColor.rgb,screen,groundClip.w);'+
         /*glsl*/`
@@ -193,7 +224,7 @@ async function receiver(sky,native,terrain,flash,matte){
     };
   }
   material.transparent=true;
-  return {mesh:new T.Mesh(geometry,material),beam,fill,map,sun,mask,range,reach,wind,time,gusts};
+  return {mesh:new T.Mesh(geometry,material),beam,fill,map,sun,mask,range,reach,wind,time,gusts,lake,mirror:mirror.value};
 }
 
 export async function createCloudStudy(renderer,quality='medium',cloudFormLighting='analytic',report,film=quality==='high',opening=null){

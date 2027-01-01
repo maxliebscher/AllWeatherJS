@@ -16,6 +16,9 @@ function gapTo({volume,position,size,bearing},p){
   return (distance[at(u,width)+width/2*(at(v,height)+height/2*at(w,depth))]-110)*.25*size.x/width;
 }
 
+// Metres. Hollows of the valley below this height hold lakes.
+const lakeLevel=24;
+
 // Extra depth in the folds close to the eye.
 const relief=1.8;
 
@@ -29,6 +32,7 @@ export function createFlight({camera,sky,weather,ground,matte,flash,scene,render
   let active=false,ticket=0,clock=0,storm=0,inside=0,bolt=null,halfAngle=1,compiled=null,swaps=0;
   // A film can place the eye, the light and the discharge itself.
   let direct=null;
+  const exposure=renderer.toneMappingExposure;
   const place=site=>({volume:volumes.get(site.kind),position:site.position,size:site.size,bearing:site.bearing,density:site.density,drift:0,edge:site.edge??0});
   const weights=()=>director.slots.map(slot=>formWeight(slot.fade));
 
@@ -60,9 +64,12 @@ export function createFlight({camera,sky,weather,ground,matte,flash,scene,render
   function leave(){
     ticket++;
     if(!active)return;
-    active=false;direct=null;
+    active=false;
+    if(direct)renderer.toneMappingExposure=exposure;
+    direct=null;
     Object.assign(input,{turn:0,climb:0,throttle:0,boost:false});
     weather.state.strike=null;weather.state.charge=0;
+    ground.lake.value=-1e5;
     sky.fadeCloudForms([]);sky.setMotionScale(null);sky.setMotionFilter(0);
     if(bolt)bolt.group.visible=false;
     camera.up.set(0,1,0);
@@ -83,7 +90,7 @@ export function createFlight({camera,sky,weather,ground,matte,flash,scene,render
       return;
     }
     storm+=dt;
-    const {event,index,lap,age}=direct?.strike?{...direct.strike,event:stormEvents[direct.strike.index]}:stormAt(storm);
+    const {event,index,lap,age}=direct?.strike?{event:stormEvents[direct.strike.index],...direct.strike}:stormAt(storm);
     const centre=director.slots[0].site.position;
     strokeAt(age,event.strength*on,index,stroke);
     const source=stroke.source??={};
@@ -95,8 +102,8 @@ export function createFlight({camera,sky,weather,ground,matte,flash,scene,render
     // Never quite zero, so that the storm keeps one shader between flashes.
     s.charge=Math.max(1e-5,stroke.charge);
     flash.position.set(source.x,Math.max(900,event.ground?700:source.y),source.z);
-    flash.reach=event.ground?2600:4200;
-    flash.color.setRGB(.6,.72,1).multiplyScalar((event.ground?5:1.6)*stroke.returnStroke+.9*stroke.afterglow);
+    flash.reach=event.reach??(event.ground?2600:4200);
+    flash.color.setRGB(.6,.72,1).multiplyScalar((event.light??1)*((event.ground?5:1.6)*stroke.returnStroke+.9*stroke.afterglow));
   }
 
   function draw(dt=0){
@@ -127,6 +134,7 @@ export function createFlight({camera,sky,weather,ground,matte,flash,scene,render
     forward.set(-Math.sin(yaw)*Math.cos(pitch),Math.sin(pitch),-Math.cos(yaw)*Math.cos(pitch));
     camera.lookAt(look.copy(camera.position).add(forward));
     camera.rotateZ(roll);camera.updateMatrixWorld();
+    ground.mirror.multiplyMatrices(camera.projectionMatrix,camera.matrixWorldInverse);
 
     let deep=0,close=0;
     for(const {site,fade} of director.slots){
@@ -147,7 +155,7 @@ export function createFlight({camera,sky,weather,ground,matte,flash,scene,render
     // Above the foot of the bank the trace blends cloud over the land. Below
     // it the hills are plain geometry and cut the sky.
     ground.mask.value=smoothstep(eye.y,718,1029);
-    ground.range.value=fieldScale;ground.reach.value=flash.reach;ground.gusts.value=0;
+    ground.lake.value=lakeLevel;ground.range.value=fieldScale;ground.reach.value=flash.reach;ground.gusts.value=0;
     const elevation=Math.min(250,eye.y*.125);
     matte.set(eye.x-world.centre.x,eye.z-world.centre.z,ground.mask.value,Math.max(1,eye.y-elevation));
     ground.sun.copy(s.sun);
@@ -155,6 +163,7 @@ export function createFlight({camera,sky,weather,ground,matte,flash,scene,render
     ground.fill.copy(s.horizon).multiplyScalar(s.ambient*(1+4.6*s.sunset));
     ground.fill.r+=.12*s.sunset;ground.fill.g+=.17*s.sunset;ground.fill.b+=.3*s.sunset;
     bolt.update(camera,s);
+    if(direct)renderer.toneMappingExposure=exposure*(direct.exposure??1);
     sky.update(s,view.quality);
     renderer.render(scene,camera);
   }
