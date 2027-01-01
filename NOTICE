@@ -6,7 +6,7 @@ cloud code, images, sky maps, density volumes or weights are distributed.
 
 Method references
 
-Andrew Schneider, Nubis Cubed, SIGGRAPH Advances in Real-Time
+Andrew Schneider, SIGGRAPH Advances in Real-Time
 Rendering 2023. The method described in the talk informed the distance
 profile, material channels, cellular and curled detail, near-field folding,
 adaptive marching, cached optical depth, inner glow and skylight. We worked

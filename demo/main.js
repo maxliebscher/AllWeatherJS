@@ -9,7 +9,7 @@ import {moments,initialScene,viewLink} from './start.js';
 import {skies} from './skies.js';
 
 const $=id=>document.getElementById(id);
-if(import.meta.env.DEV)$('trailer').href=import.meta.env.BASE_URL+'docs/media/AllWeatherJS-Trailer-2.mp4';
+if(import.meta.env.DEV)$('trailer').href=import.meta.env.BASE_URL+'docs/media/AllWeatherJS-Trailer-3.mp4';
 let canvas=$('sky');
 const status=$('status');
 let glass,squall,lightning;

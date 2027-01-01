@@ -331,6 +331,8 @@ test('the terrain trace filters transmission with cloud light using the existing
   assert.ok(makeCloudTrace({...options,panorama:true})===makeCloudTrace({...options,panorama:true,terrain:true}));
   const encoded=/mix\(\s*(\d+)\.,\s*(\d+)\.,\s*trans\s*\)/.exec(valley.wgsl);
   assert.ok(encoded&&/sky\s*\*\s*\(\s*trans\s*\*\s*background\s*\)/.test(valley.wgsl));
+  // From inside a cloud both sides of the horizon store the same distance.
+  assert.ok(/mix\([^;]*min\(\s*depth\b[^;]*enclosed\s*\)/.test(valley.wgsl)&&!full.includes('enclosed'));
   // A filtered clear/opaque pair must interpolate the two visible surfaces,
   // without a contribution from the planet used outside the terrain.
   const half=x=>DataUtils.fromHalfFloat(DataUtils.toHalfFloat(x));
