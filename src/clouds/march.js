@@ -64,7 +64,12 @@ const terrainBackground=/*glsl*/`
   if(terrain.z>0.&&ray.y<0.){
     // One encoding for the whole lower half. A change of it at the rim of
     // the valley would draw that rim across the clouds in front.
-    depth=mix(${near}.,${clear}.,trans)*layerScale;
+    // Inside a cloud the eye sees closed walls close by. They keep
+    // their own distance, which the receiver also reads as closed. The
+    // common plane would make the depth jump along the horizon and leave a
+    // line there in the history.
+    float enclosed=(1.-smoothstep(1000.,2400.,depth))*(1.-smoothstep(0.,.02,trans));
+    depth=mix(mix(${near}.,${clear}.,trans)*layerScale,min(depth,${near}.*layerScale),enclosed);
     // At the distant ridges hand back to the original depth fade. Its
     // remaining sky weight is 1 - (1 - coverGround) * fade. Only the
     // uncovered part of that weight may contain the bare planet.
