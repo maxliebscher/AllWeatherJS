@@ -1,4 +1,4 @@
-import{n as e}from"./three.webgpu-yDg39jwN.js";
+import{n as e}from"./three.webgpu-C7V1zs3t.js";
 /**
 * @license
 * Copyright 2010-2026 Three.js Authors
