@@ -37,7 +37,7 @@
 
 **Try the weather station.** Choose **Skies** to watch a [shower cross the valley](https://maxliebscher.github.io/AllWeatherJS/?sky=shelf), then choose **Sunbreak** or **Amber rain**. To see the glass freeze, start in [Winter ’98](https://maxliebscher.github.io/AllWeatherJS/?season=winter&time=16:43) and switch to **Skies → Afterglow** during playback. Snow retreats from the dial and meltwater gathers under the glass.
 
-**Explore the storm effects.** Scrub through a [tornado](https://maxliebscher.github.io/AllWeatherJS/examples/tornado.html) or a [directed strike](https://maxliebscher.github.io/AllWeatherJS/examples/directed-strikes.html) in two standalone examples. Both start paused and contain bright flashes.
+**Explore the storm effects.** Start a [tornado](https://maxliebscher.github.io/AllWeatherJS/examples/tornado.html) or a [directed strike](https://maxliebscher.github.io/AllWeatherJS/examples/directed-strikes.html) in two standalone examples. Both wait for a click and contain bright flashes. Drag to look around and press **Space** to pause.
 
 **Fly through a cloud.** The [cloud forms example](https://maxliebscher.github.io/AllWeatherJS/examples/cloud-forms.html) places five kinds of clouds over a valley. Fly through the crown of a congestus, compare analytic and learned lighting, or watch three formations at different distances. Save a linear 2K or 4K Radiance panorama. See the [placement and HDR guide](docs/cloud-forms.md).
 

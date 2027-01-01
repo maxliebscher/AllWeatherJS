@@ -173,6 +173,19 @@ async function boot(){
   let moment=null,cruise=null,cruised=0;
   let frame=0,last=0,flying=false,ready=false,saving=false;
   const navigation=bindNavigation(canvas,study,request);
+  // Space holds whatever moves and lets it go on from the same picture.
+  let held=null,press=null;
+  function hold(){
+    if(view.wind||flying||cruise){
+      held={wind:view.wind,flying,cruise};
+      view.wind=flying=false;cruise=null;
+    }else if(held){
+      ({flying,cruise}=held);view.wind=held.wind;held=null;
+    }else return;
+    last=performance.now();
+    labels();
+    request();
+  }
   const pressed=(id,value)=>$(id).setAttribute('aria-pressed',String(value));
   const pad=i=>String(i).padStart(2,'0');
   function labels(){
@@ -246,7 +259,7 @@ async function boot(){
   async function show(kind,name=null){
     const ticket=++revision;
     navigation.clear();
-    flying=ready=false;moment=cruise=null;
+    flying=ready=false;moment=cruise=held=null;
     $('export').disabled=true;
     status.textContent='Loading '+studies[kind].title+'…';
     if(!await study.select(kind,name?'manual':$('angle').value,name?moments[name].bank??true:undefined)||ticket!==revision)return;
@@ -269,7 +282,7 @@ async function boot(){
   }
   const jump=step=>show(kinds[(kinds.indexOf($('kind').value)+step+kinds.length)%kinds.length]).catch(fail);
   function reset(){
-    flying=false;moment=cruise=null;
+    flying=false;moment=cruise=held=null;
     navigation.clear();
     study.reset();
     request();
@@ -316,9 +329,27 @@ async function boot(){
     view.flight=Number($('travel').value)/1000;
     request();
   };
+  // A click without a drag starts the flight from its beginning.
+  canvas.addEventListener('pointerdown',e=>{press=e.isPrimary&&e.button===0?[e.clientX,e.clientY]:null});
+  canvas.addEventListener('pointercancel',()=>{press=null});
+  canvas.addEventListener('pointerup',e=>{
+    if(press&&Math.hypot(e.clientX-press[0],e.clientY-press[1])<7){
+      view.shadow=false;moment=cruise=held=null;
+      view.flight=0;flying=true;
+      last=performance.now();
+      request();
+    }
+    press=null;
+  });
+  // A clicked button keeps no focus, so that space still means pause.
+  document.addEventListener('click',e=>{if(e.detail)e.target.closest?.('button')?.blur()});
   window.addEventListener('keydown',e=>{
     if(e.ctrlKey||e.altKey||e.metaKey||e.target.matches('input,select'))return;
     if(navigation.key(e))return;
+    if(e.key===' '&&!e.target.matches('button:focus-visible,a:focus-visible')){
+      e.preventDefault();
+      if(!e.repeat)hold();
+    }
     if(e.key==='ArrowRight')jump(1);
     if(e.key==='ArrowLeft')jump(-1);
     if(/^[1-7]$/.test(e.key))show(kinds[Number(e.key)-1]).catch(fail);

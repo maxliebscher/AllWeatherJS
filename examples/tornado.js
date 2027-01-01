@@ -2,8 +2,9 @@
 // only. Every picture is a function of its time, so the slider can jump.
 import * as T from 'three'
 import {createWeather,createWeatherSky,createSquall,createDirectedStrikes,createTornado,prepareSky} from '../src/index.js'
+import {bar,lookAround} from './bar.js'
 
-const query=new URLSearchParams(location.search)
+const query=new URLSearchParams(location.search),look=lookAround()
 const width=Number(query.get('width')??1280),height=Number(query.get('height')??720)
 const fps=30,frames=360
 
@@ -126,6 +127,7 @@ export function render(seconds){
   camera.position.set(6-10*u,3.1+.5*u,30-16*u)
   camera.lookAt(34-38*u,120,-430)
   camera.updateMatrixWorld()
+  look.apply(camera)
   strikes.setTime(seconds)
   tornado.setTime(seconds)
   const state=tornado.applyTo(strikes.applyTo(weatherAt(seconds),lit),null,turning)
@@ -149,25 +151,6 @@ export function render(seconds){
   renderer.render(screen,flat)
 }
 
-const slider=document.querySelector('input'),button=document.querySelector('button'),label=document.querySelector('output')
-function show(frame){
-  slider.value=frame
-  label.textContent=(frame/fps).toFixed(2)+' s'
-  render(frame/fps)
-}
-let playing=false,started=0,shown=-1
-function tick(now){
-  if(!playing)return
-  const frame=Math.floor((now-started)*fps/1000)%frames
-  if(frame!==shown)show(shown=frame)
-  requestAnimationFrame(tick)
-}
-button.onclick=()=>{
-  playing=!playing
-  button.textContent=playing?'Pause':'Play'
-  shown=-1
-  if(playing)requestAnimationFrame(now=>{started=now-slider.value*1000/fps;tick(now)})
-}
-slider.oninput=()=>{playing=false;button.textContent='Play';show(+slider.value)}
-show(Number(query.get('frame')??0))
+const show=bar({page:'tornado',canvas:renderer.domElement,show:render,fps,frames,look,poster:240,auto:false,
+  hintText:'Click to start (bright flashes), drag to look around'})
 globalThis.filmExample={render,show,frames,fps,renderer,scene,camera,tornado}
