@@ -2,7 +2,7 @@
 // at the same fixed frames and compare them.
 //
 //   node tools/sky-compare.mjs --against origin/main
-//   node tools/sky-compare.mjs --against origin/main --at 1b22f63 --only veil,autumn --backend webgl
+//   node tools/sky-compare.mjs --against origin/main --at HEAD --only veil,autumn --backend webgl
 //
 // Each sky is drawn at 1120 x 640 as a cut, after 45 frames with the clock running, after
 // 15 frames of a camera drag and once more at rest. Two numbers count.

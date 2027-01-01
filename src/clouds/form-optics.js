@@ -47,7 +47,7 @@ vec2 formIndirect(vec4 physical,vec4 light,float cosine,float elevation,float up
 export function formColour(atmosphere,layered){
   return /*glsl*/`
 ${atmosphere?'':'uniform float groundAlbedo;'}
-vec3 lightForm(vec3 p,vec4 physical,vec4 light,float mu,float phase,float rise,float h,float sunGain){
+vec3 lightForm(vec3 p,vec4 physical,vec4 light,float mu,float phase,float rise,float h,float sunGain${atmosphere&&layered?',float lowerView':''}){
   float direct=formDirect(phase,light.x);
   vec2 response=formIndirect(physical,light,mu,rise,h);
   ${atmosphere?`float z=clamp(p.y*.001,0.,80.);
@@ -61,7 +61,14 @@ vec3 lightForm(vec3 p,vec4 physical,vec4 light,float mu,float phase,float rise,f
   // the ground as well as the sky through the surrounding cloud.
   float down=smoothstep(.04,.77,-physical.z);
   float exposed=down*(1.-exp(-light.a*.32));
-  vec3 reflected=(beam*(energy*4.*max(0.,rise))+.54*diffuse)*groundAlbedo;
+  vec3 reflected=(beam*(energy*4.*max(0.,rise))+.54*diffuse)*groundAlbedo;${atmosphere&&layered?`
+  if(lowerView>0.){
+    // A shadowed wall sees more than the open sky. The broad beam
+    // estimates light scattered back from nearby sunlit cloud. Distance
+    // must not enter here: only the air in between depends on it.
+    vec3 fill=.5*reflected+.25*horizonColor+.25*broadBeam;
+    diffuse=mix(diffuse,fill,.12*lowerView*smoothstep(1.,6.,light.r));
+  }`:''}
   vec3 lit=beam*(energy*(direct+response.x)*.75)+diffuse*(response.y*(1.-.24*exposed));
   lit+=reflected*(.36*exposed);
   vec3 lunar=horizonColor*response.y+vec3(.024,.037,.067)*lightMix.y*(direct+response.x);

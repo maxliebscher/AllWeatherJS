@@ -5,6 +5,7 @@ import {formDetail} from './form-detail.js';
 import {finish} from './preparation.js';
 
 export const formExtinction=.052;
+export const broadRadius=390;
 // Put six of the sixteen stops below unit optical depth. Filtering at a
 // backlit edge then preserves the clear part of the footprint.
 const pack=tau=>Math.min(255,Math.round((255/16)*Math.log2(1+64*tau)));
@@ -136,7 +137,7 @@ function* lightBrick(item,w,h,d,sun){
   const dims=[w,h,d],strides=[1,w,w*h];
   const metres=[1/(w*item.scale.x),1/(h*item.scale.y),1/(d*item.scale.z)];
   const radii=r=>metres.map((m,i)=>Math.min(dims[i]-1,Math.max(0,Math.round(r/m))));
-  const tight=radii(89),wide=radii(390);
+  const tight=radii(89),wide=radii(broadRadius);
   const velocity=[0,0,0];
   const plane=new Float32Array((2*Math.max(w,h,d)+2)**2);
   // Interpolate the four neighbouring columns with a shifted harmonic

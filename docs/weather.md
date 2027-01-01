@@ -138,7 +138,7 @@ For replay, store the seed, control changes, observer path and time steps. Conti
 
 ## World signals
 
-For a host that already advances its own simulation, call `syncWorldSignals(state, ctx.signals)` after the update. A FeldenEngine ModuleHost can instead own the update. This example uses `ctx.eye` for the world-space observer position.
+For a host that already advances its own simulation, call `syncWorldSignals(state, ctx.signals)` after the update. To let the host manage the update, register the object returned by `createWeatherModule` with its module system. This example uses `ctx.eye` for the world-space observer position.
 
 ```js
 import { createWeather, createWeatherModule } from 'allweatherjs'

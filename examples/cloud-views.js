@@ -19,6 +19,69 @@ export const studies={
     detail:'A shelf cloud rolls over the valley ahead of the rain.'}
 };
 
+// Pitch in radians. Zoom scales the lens on the two free-look views and
+// the orbit radius on the other five. Keep each preset inside its range.
+const limits={
+  congestus:         {rise:[-.09,.4],zoom:[.53,1.65]},
+  supercell:         {rise:[-.13,.35],zoom:[.57,1.45]},
+  lenticular:        {rise:[-.12,.35],zoom:[.46,1.36]},
+  'kelvin-helmholtz':{rise:[-.12,.35],zoom:[.5,1.4]},
+  mammatus:          {rise:[-.055,.43],zoom:[.4,1.12]},
+  landscape:         {rise:[-.035,.37],zoom:[.7,1.5]},
+  front:             {rise:[-.14,.44],zoom:[.66,1.25]}
+};
+
+// The orbit stops 150 m above the valley. Share the actual geometric
+// limit with input so zooming out never builds up invisible pitch.
+export function orbitFrame(kind,aspect,zoom){
+  const {size:[width,height,depth],altitude}=studies[kind];
+  const t=Math.max(0,Math.min(1,(aspect-.55)/(1.48-.55)));
+  const narrow=t*t*(3-2*t),fov=67-28*narrow;
+  const frame=Math.max(height/.82,width/(aspect*(.91-.19*narrow)));
+  const distance=zoom*(frame/(2*Math.tan(fov*Math.PI/360))+.13*depth);
+  return {narrow,fov,distance,ceiling:Math.asin(Math.min(1,(altitude-150)/distance))};
+}
+
+// Travel at full speed until the last fifth, then brake to zero. Integrate
+// from the current position so event frequency doesn't change the result
+// and reversing after an overshoot moves away from the limit immediately.
+function move(value,delta,low,high){
+  if(!delta)return value;
+  const end=delta<0?low:high,room=Math.abs(end-value),band=.2*(high-low);
+  const travel=Math.abs(delta),free=Math.max(0,room-band);
+  if(travel<=free)return value+delta;
+  const left=Math.sqrt(Math.min(room,band))-(travel-free)/(2*Math.sqrt(band));
+  return end-Math.sign(delta)*Math.max(0,left)**2;
+}
+
+export function navigate(view,kind,yaw,rise,zoom,aspect){
+  const range=limits[kind];
+  if(!yaw&&!rise&&!zoom)return;
+  view.manualAim=true;
+  view.yaw+=yaw;
+  if(zoom){
+    const [near,far]=range.zoom;
+    view.zoom=Math.exp(move(Math.log(view.zoom),zoom,Math.log(near),Math.log(far)));
+  }
+  const [low,high]=range.rise;
+  // Zooming a free lens also narrows the available sky above the horizon.
+  const lens=kind==='front'||kind==='landscape'&&!view.shadow;
+  const top=lens?high*Math.min(1,view.zoom):Math.min(high,orbitFrame(kind,aspect,view.zoom).ceiling);
+  view.rise=move(Math.min(top,view.rise),rise,low,top);
+}
+
+// A manual adjustment can start anywhere on the slider. The flight adds
+// its own elevation and bank after the orbit has been computed. Ease the
+// resulting angle into the visible field only when the viewer takes over.
+export function viewTilt(view,tilt,fov){
+  if(!view.manualAim)return tilt;
+  const half=fov*Math.PI/360;
+  const knee=(tilt<0?.45:.84)*half;
+  const extra=Math.abs(tilt)-knee;
+  if(extra<=0)return tilt;
+  return Math.sign(tilt)*(knee+extra/(1+extra/(.1*half)));
+}
+
 // One key each: a place, a time of day and the weather that suits them.
 export const moments={
   sunrise:{detail:'The first light reaches the tops while the valley is still dark.',kind:'landscape',hour:5.05,north:-70,flight:0,rise:.24},
@@ -32,7 +95,7 @@ export const moments={
 
 export function resetView(view,kind){
   const spec=studies[kind];
-  Object.assign(view,{yaw:spec.yaw,rise:spec.rise,zoom:spec.zoom??1,flight:0,shadow:false,bank:kind==='landscape'||kind==='front'});
+  Object.assign(view,{yaw:spec.yaw,rise:spec.rise,zoom:spec.zoom??1,manualAim:false,flight:0,shadow:false,bank:kind==='landscape'||kind==='front'});
 }
 
 export function lightView(view,kind,preset){

@@ -21,9 +21,58 @@ float groundLimit(float h){
   return h<-.00001?max(0.,heightASL)/-h:1.e7;
 }`;
 
+// Internal opt-in for the study's terrain receiver. Ordinary skies, including
+// their reflection depth, and the standalone HDR panorama keep the full sky.
+export const terrainMatte=Symbol('terrainMatte');
+
+// Shared by the trace and both receivers. The near reference is 1/16
+// of the clear distance, close to the visible wall at the field scale.
+export const terrainProfile=Object.freeze({
+  near:750,clear:12000,inner:24500,outer:25000,
+  ridgeStart:24000,ridgeEnd:46000,fadeStart:3500,fadeEnd:11200
+});
+const {near,clear,inner,outer,ridgeStart,ridgeEnd,fadeStart,fadeEnd}=terrainProfile;
+
+// The receiver and the trace intersect the same reference plane. Fade back
+// to normal sky well inside the mesh, before the geometric skyline.
+export const terrainRange=/*glsl*/`
+uniform vec4 terrain;
+float valleyRadius(vec3 dir){
+  if(dir.y>=0.)return 1.e7;
+  return length(terrain.xy+dir.xz*(terrain.w/max(.00001,-dir.y)));
+}
+float valleyCover(float radius){
+  return terrain.z*(1.-smoothstep(${inner}.,${outer}.,radius));
+}`;
+
+const terrainSky=/*glsl*/`
+  float radius=valleyRadius(ray);
+  float coverGround=valleyCover(radius);
+  vec3 sky=vec3(0.);
+  // The valley already supplies the air behind these clouds. The bare
+  // planet integral is needed only outside it or behind an upper sheet.
+  if(coverGround<1.||heightASL>sheetHeights.x)sky=skyLight(ray,h,sunCos,halfPixel);`;
+
+// Where the mesh fills the background, filter premultiplied cloud light
+// and transmission together. Keep alpha in metres for reprojection, using
+// a common near plane for this footprint so the receiver can invert it.
+const terrainBackground=/*glsl*/`
+  float depth=distanceSum+trans*${clear}.*layerScale;
+  float background=1.;
+  if(coverGround>0.){
+    depth=mix(depth,mix(${near}.,${clear}.,trans)*layerScale,coverGround);
+    // At the distant ridges hand back to the original depth fade. Its
+    // remaining sky weight is 1 - (1 - coverGround) * fade. Only the
+    // uncovered part of that weight may contain the bare planet.
+    float fade=smoothstep(${fadeStart}.,${fadeEnd}.,depth/layerScale)*(1.-smoothstep(${ridgeStart}.,${ridgeEnd}.,radius));
+    float open=(1.-coverGround)*(1.-fade);
+    background=open/(open+coverGround);
+  }
+  colour+=sky*(trans*background);`;
+
 // Use the extinction-weighted mean distance on both paths. This keeps
 // three-band extinction out of the inner march. Colour is premultiplied.
-const cloudAir=(atmosphere,forms)=>/*glsl*/`if(trans<${atmosphere?'.997':'.99999'}){
+const cloudAir=(atmosphere,forms,lowHaze,matte)=>/*glsl*/`if(trans<${atmosphere?'.997':'.99999'}){
     float distance=distanceSum/(1.-trans);
     float airShadow=bankShade();
     // The short cloud shell saves march steps. Only the air path needs
@@ -52,7 +101,25 @@ const cloudAir=(atmosphere,forms)=>/*glsl*/`if(trans<${atmosphere?'.997':'.99999
     vec3 passAir=airPass(eyeKm,h,cloudKm);
     // Air in shadow sees the diffuse field. Solar in-scattering
     // vanishes at night, but the moonlit air remains.
-    front=mix(front,skyDiffuse*(1.-passAir),airShadow);
+    ${lowHaze?`if(lowerView>0.){
+      // The mean light on low air comes from the bright horizon and the
+      // ground as well as the zenith. The wavelength dependence of the
+      // scattering is already in passAir, so blue incident light would
+      // count it twice. This holds for every cloud at any distance.
+      vec3 incident=mix(skyDiffuse,horizonColor,.56*lowerView);
+      // The part above the deck still receives sunlight. Weight its
+      // contribution by the transmission back to the eye.
+      float openPath=max(0.,1.-(topHeight-heightASL)/max(1.,h*distance));
+      float available=lowerView*openPath*passAir.g;
+      front=mix(front,incident*(1.-passAir),airShadow*(1.-available));
+      // The remote side of the curved bank can fall between probes.
+      // As its green-band transmission vanishes, converge to the same
+      // radiance as a clear tangent ray, including at a partial hit.
+      float tangent=1.-smoothstep(.02,.085,abs(h));
+      float veilWeight=lowerView*tangent*smoothstep(.40,.85,1.-passAir.g);
+      front=mix(front,${matte?'mix(sky,horizonColor,coverGround)':'sky'},veilWeight);
+      passAir*=1.-veilWeight;
+    }else `:''}front=mix(front,skyDiffuse*(1.-passAir),airShadow);
     front+=nightAir(h,above)*(1.-passAir);
     colour=colour*passAir+front*(1.-trans);`:`
     vec3 source=mix(mix(sky,skyDiffuse,airShadow),veil,cover);
@@ -116,8 +183,11 @@ const ordinaryMarch=(layered,panorama)=>/*glsl*/`if(span>0.){
 // Density, sunlight and the marching integrator stay identical.
 export function makeCloudTrace({
   volume,intersection=flatGround,shadow=shadowLookup,
+  terrain=false,
   curtain=rainVeil,column=soakedAir,beams=airShafts,atmosphere=false,layered=false,forms=0,raised=forms>0,panorama=false,network='',attenuated=false,calm=false
 }={}){
+  const matte=terrain&&atmosphere&&forms>0&&!panorama;
+  const lowHaze=atmosphere&&layered&&forms>0;
   const source=/*glsl*/`
 precision highp float;
 varying vec2 uvSky;
@@ -132,16 +202,16 @@ uniform float flashScale;
 uniform vec4 discharge;${attenuated?'\nuniform vec4 formSunLoss;':''}
 ${volume??volumeUniforms(layered,raised)}
 ${cloudShape(layered,raised)}
-${formField(forms)}
+${formField(forms,false,layered)}
 ${skyLight(atmosphere,layered)}
 ${forms?(network?formPhase+network:formOptics)+formColour(atmosphere,layered):cloudLobes}
-${cloudLight(layered,raised)}
+${cloudLight(layered,raised,forms)}
 ${curtain}
 ${layered?showerVeil:''}
 ${shadow}
 ${column}
 ${beams}
-${intersection}
+${intersection}${matte?terrainRange:''}
 // Longer intervals near the horizon sample a prefiltered version of the
 // volume. The close light taps are kept tight to recover the small lobes.
 vec3 lightDischarge(vec3 p,float rho,float height){
@@ -228,7 +298,7 @@ vec4 trace(vec3 ray){
   vec3 bounds=cloudRange(heightASL,h,groundLimit(h));${atmosphere?`
   // The shortened cloud shell must not project over the real planet.
   if(h<0.&&heightASL<baseHeight&&airEnd(max(.0005,heightASL*.001),h).y>.5)bounds.y=bounds.x;`:''}
-  vec3 sky=skyLight(ray,h,sunCos,halfPixel);
+  ${matte?terrainSky:'vec3 sky=skyLight(ray,h,sunCos,halfPixel);'}
   ${layered?raised?`mat4 sheets=upperSky(sky,ray,h,sunCos,halfPixel);
   sky=sheets[0].rgb;`:
     'if(h>0.)sky=upperSky(sky,ray,h,sunCos,halfPixel)[0].rgb;':`float iceAt=sheetDistance(h,sheetHeights.y);
@@ -238,7 +308,10 @@ vec4 trace(vec3 ray){
   // Light surface mist is confined to the low exponential layer.
   // Thick fog and the night veil can also fill the whole bank.
   float bankMist=haze*max(night,smoothstep(.06,.38,haze));
-  float trans=1.,distanceSum=0.;${forms?'\n  float bankWeight=0.,bankDistance=0.;':''}
+  float trans=1.,distanceSum=0.;${forms?'\n  float bankWeight=0.,bankDistance=0.;':''}${lowHaze?`
+  // The sides still see the lower hemisphere halfway up the layer.
+  // Fade out before overBank starts lighting the upper faces.
+  float lowerView=layerScale>1.?fairDay*(1.-smoothstep(.60,.735,(heightASL-baseHeight)/layerDepth)):0.;`:''}
   vec3 colour=vec3(0.);
   float span=bounds.y-bounds.x;
   vec2 texel=${panorama?'vec2(min(uvSky.x,1.-uvSky.x),stripe.x+uvSky.y*stripe.y)/pixelSize':'gl_FragCoord.xy'};
@@ -293,7 +366,14 @@ vec4 trace(vec3 ray){
     float reach=span*(1.+3.*smoothstep(1000.,3800.,span));
     float endRange=max(span,clamp(reach,0.,40000.));
     float unit=endRange/((anchor+endRange)*anchor*float(steps));
-    ${forms?formSegments(forms):`float start=bounds.x,width=span;
+    ${forms&&layered?`// Keep the underside lighting on the climb. The upper faces
+    // come into view across the last quarter of the bank.
+    float overBank=smoothstep(topHeight-.25*layerDepth,topHeight,heightASL);
+    // Looking down, forward scatter also carries light up from
+    // below a self-shadowed fold. Ease in over six degrees at the horizon.
+    float groundView=.88*overBank*smoothstep(0.,.1045,-h);
+    float bankDepth=0.,bankSun=1.,bankSky=1.;`:''}
+    ${forms?formSegments(forms,layered):`float start=bounds.x,width=span;
     int countHere=steps;
     // A linear progression of cell widths gives a quadratic distribution
     // near the lens. Their sum is exactly width, even on a jittered ray.
@@ -316,7 +396,21 @@ vec4 trace(vec3 ray){
       // while crossing the outer shell in a climb.
       if(layerScale>1.)level=min(level,max(.72,log2(1.54+distance*.00131/layerScale))+grazing);`:''}
       ${forms?`float bankDensity=0.;
-      if(inBank)bankDensity=cloudDensity(p,y,level,true);
+      if(inBank)bankDensity=cloudDensity(p,y,level,true);${layered?`
+      // A dense cell over 1.44 optical depths can hide its whole leading
+      // edge between two probes. Replay only this interval and the last
+      // empty one, before committing any extinction. The cap prevents a
+      // retry from splitting again. Resume at the original cell boundary.
+      if(stepSize*bankDetail>32.*layerScale){
+        if(bankDensity>.002){
+          bankLeft=stepSize+dryWidth;
+          frontEdge-=bankLeft;
+          fineStride=min(32.*layerScale,.25*stepSize);
+          dryWidth=0.;
+          continue;
+        }
+        dryWidth=stepSize;
+      }`:''}
       float formDensity=local.x*${formExtinction}/absorb;
       float density=bankDensity+formDensity;`:'float density=cloudDensity(p,y,level,true);'}
       if(${forms?'!inBank||':''}density>.002){
@@ -349,6 +443,15 @@ vec4 trace(vec3 ray){
             float lit=(1.-shade)*(1.-shade)*(.3+.7*towards*towards);
             roomLight=mix(1.,mix(glow,.4+1.6*lit,open),within);
           }
+          ${layered?`if(inBank){
+            // Separate self-shadow from the penumbra cast by a placement.
+            bankDepth=lightDepth+(1.-overBank)*formSun.r;
+            bankSun=mix(1.,smoothstep(0.,1.,formSun.b),overBank);
+            bankSky=bankSun*(1.-groundView*smoothstep(2.,7.,bankDepth));${lowHaze?`
+            // From below the exposed sides still see the ground and
+            // neighbouring clouds when their own column hides the sun.
+            if(lowerView>0.)bankSky*=1.-.66*lowerView*smoothstep(1.,6.,bankDepth);`:''}
+          }`:''}
           formSun.r+=lightDepth;
           formSun.gb*=exp(-lightDepth*vec2(.73,.38));
           lightDepth=formSun.r;
@@ -364,7 +467,7 @@ vec4 trace(vec3 ray){
             // folds more than exposed caps; leave sky fill and bank light alone.
             float loss=dot(centreWater,formSunLoss)/local.x;
             float gain=sunGain*(1.-loss*(1.-.5*formSun.g));
-            `:''}sampledLight=vec4(lightForm(p,physical,formSun,mu,phaseLight.x,slope,h,${attenuated?'gain':'sunGain'}),profile);
+            `:''}sampledLight=vec4(lightForm(p,physical,formSun,mu,phaseLight.x,slope,h,${attenuated?'gain':'sunGain'}${lowHaze?',lowerView':''}),profile);
             sampledLight.rgb*=mix(vec3(.8,.92,1.1)*roomLight,vec3(roomLight),smoothstep(.1,.8,roomLight));
           }`:''}
           litAt=distance;
@@ -381,7 +484,9 @@ vec4 trace(vec3 ray){
         // density sample on the frayed underside can miss a solid roof.
         if(lightSteps<4)ceiling=max(ceiling,strata.z*.88*smoothstep(.7,4.,lightDepth));`:''}
         ${forms?`vec3 radiance=vec3(0.);
-        if(bankDensity>.0)radiance=lightCloud(lightDepth,bankDensity,y,phaseLight,front,sunGain,ceiling);
+        if(bankDensity>.0)radiance=${layered?
+          'lightCloud(bankDepth,bankDensity,y,phaseLight,front,sunGain*bankSun,ceiling,bankSky)':
+          'lightCloud(lightDepth,bankDensity,y,phaseLight,front,sunGain,ceiling)'};
         if(local.x>.0){
           radiance=mix(radiance,sampledLight.rgb,fraction);
           y=clamp(mix(y,profile,fraction),0.,1.);
@@ -413,7 +518,7 @@ vec4 trace(vec3 ray){
   ${forms||!raised?'':layered?`// The entire ordinary bank lies below the sheets.
   if(heightASL>sheetHeights.x&&h<0.)colour=colour*sheets[2].a+sheets[2].rgb*(1.-trans);`:
     'if(heightASL>sheetHeights.y&&h<0.)colour=mix(colour,ice.rgb*(1.-trans),ice.a);'}
-  ${cloudAir(atmosphere,forms)}colour+=sky*trans;
+  ${cloudAir(atmosphere,forms,lowHaze,matte)}${matte?terrainBackground:'colour+=sky*trans;'}
   ${forms?`// Shreds blur the disc before thicker cloud leaves only its glow.
   // A wider image of the same light is dimmer.
   float smear=.0105*(1.-smoothstep(.45,.98,trans));
@@ -484,7 +589,7 @@ vec4 trace(vec3 ray){
   if(mode==2)colour=vec3(weatherAt(origin+ray*800.+flow));
   // A grazing ray through a raised bank may exceed the finite range
   // of the reflection and history targets' half-float depth channel.
-  float depth=min(65504.,distanceSum+trans*12000.*layerScale);
+  ${matte?'depth=min(65504.,depth);':'float depth=min(65504.,distanceSum+trans*12000.*layerScale);'}
   return vec4(max(colour,vec3(0.)),depth);
 }
 ${panorama?skyStars(true)+`

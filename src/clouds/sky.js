@@ -115,7 +115,7 @@ export async function createVolumeSky(scene,camera,renderer,shared,fields,backen
   const raw=target(),passScene=new T.Scene(),passCamera=new T.OrthographicCamera(-1,1,1,-1,0,1);
   const trace=createCloudPass(passScene,makePass,uniforms,
     (layered,count,attenuated,calm,raised)=>!layered&&!tables&&!count&&!calm&&!raised?traceClouds:
-      makeCloudTrace({atmosphere:!!tables,layered,forms:count,raised,network,attenuated,calm}),
+      makeCloudTrace({atmosphere:!!tables,layered,forms:count,raised,network,attenuated,calm,terrain:!!shared.terrain}),
     (tables?'traceAir':'trace')+(network?'Neural':''));
   // Translate the initial passes away from the render thread. A layered
   // or storm variant can also be prepared by the host through compile().

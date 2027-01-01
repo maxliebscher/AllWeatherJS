@@ -176,14 +176,7 @@ performance.
 
 ## Tested versions
 
-The browser check passed with Three.js 0.185.1, 0.186.1 and 0.187.0.
-Each run used an unpacked npm tarball of AllWeatherJS in a separate
-consumer, Vite 8.2.2, Playwright 1.62.1 and Chromium 151.0.7922.34 on
-Linux. SwiftShader provided the WebGL2 and native WebGPU implementations.
-All ten comparisons passed with conventional and reversed depth on each
-version. These include the replacement atlas, off-axis view and moving zoom.
-The same builds passed the WebGL context restore and the precipitation,
-camera and sky unit tests.
+Tested with Three.js 0.185.1, 0.186.1 and 0.187.0 on WebGL 2 and WebGPU.
 
 When upgrading Three.js, rerun these checks. The native backend depends
 on the Three.js WGSL encoder and on how its renderer uploads 3D textures.
