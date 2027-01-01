@@ -16,14 +16,15 @@
 </p>
 
 <p align="center">
-  <a href="https://maxliebscher.github.io/AllWeatherJS/AllWeatherJS-Skies.mp4"><picture>
-    <source media="(prefers-reduced-motion: reduce)" srcset="docs/media/skies.jpg">
-    <img src="docs/media/skies.webp" width="100%" alt="Watch Skies, the AllWeatherJS trailer. A storm sweeps over the valley and snow gathers on the weather station. The film contains lightning.">
+  <a href="https://maxliebscher.github.io/AllWeatherJS/AllWeatherJS-Trailer-2.mp4"><picture>
+    <source media="(prefers-reduced-motion: reduce)" srcset="docs/media/trailer-2.jpg">
+    <img src="docs/media/trailer-2.webp" width="100%" alt="Watch the AllWeatherJS trailer. A flight over lakes at dawn, past breaking cloud waves and under glowing pouch clouds towards a thunderstorm. The film contains lightning.">
   </picture></a>
 </p>
 
 <p align="center">
-  <a href="https://maxliebscher.github.io/AllWeatherJS/AllWeatherJS-Skies.mp4"><strong>Skies · 26 seconds with sound and lightning</strong></a> ·
+  <a href="https://maxliebscher.github.io/AllWeatherJS/AllWeatherJS-Trailer-2.mp4"><strong>Trailer · 32 seconds with sound and lightning</strong></a> ·
+  <a href="https://maxliebscher.github.io/AllWeatherJS/AllWeatherJS-Skies.mp4">Skies · 26 seconds</a> ·
   <a href="https://maxliebscher.github.io/AllWeatherJS/AllWeatherJS-Launch.mp4">Launch trailer · 10 seconds</a> ·
   <a href="https://maxliebscher.github.io/AllWeatherJS/AllWeatherJS-Lightning.mp4">Lightning film · 21 seconds</a> ·
   <a href="https://maxliebscher.github.io/AllWeatherJS/AllWeatherJS.mp4">Valley film · 7 seconds</a> ·
@@ -37,9 +38,11 @@
 
 **Try the weather station.** Choose **Skies** to watch a [shower cross the valley](https://maxliebscher.github.io/AllWeatherJS/?sky=shelf), then choose **Sunbreak** or **Amber rain**. To see the glass freeze, start in [Winter ’98](https://maxliebscher.github.io/AllWeatherJS/?season=winter&time=16:43) and switch to **Skies → Afterglow** during playback. Snow retreats from the dial and meltwater gathers under the glass.
 
-**Explore the storm effects.** Scrub through a [tornado](https://maxliebscher.github.io/AllWeatherJS/examples/tornado.html) or a [directed strike](https://maxliebscher.github.io/AllWeatherJS/examples/directed-strikes.html) in two standalone examples. Both start paused and contain bright flashes.
+**Explore the storm effects.** Start a [tornado](https://maxliebscher.github.io/AllWeatherJS/examples/tornado.html) or a [directed strike](https://maxliebscher.github.io/AllWeatherJS/examples/directed-strikes.html) in two standalone examples. Both wait for a click and contain bright flashes. Drag to look around and press **Space** to pause.
 
-**Fly through a cloud.** The [cloud forms example](https://maxliebscher.github.io/AllWeatherJS/examples/cloud-forms.html) places five kinds of clouds over a valley. Fly through the crown of a congestus, compare analytic and learned lighting, or watch three formations at different distances. Save a linear 2K or 4K Radiance panorama. See the [placement and HDR guide](docs/cloud-forms.md).
+**Fly yourself.** [Take off at sunrise](https://maxliebscher.github.io/AllWeatherJS/examples/cloud-forms.html?fly) and steer through towers, breaking waves and a thunderstorm above lakes that mirror the sky. Drag or use the arrow keys to steer, **W** and **S** to change speed and **Shift** to go faster. On a touchscreen, steer with one finger. The flight needs WebGPU, and the storm contains flashes. See [all controls](docs/cloud-forms.md#fly-yourself).
+
+**Explore the cloud forms.** The [cloud forms example](https://maxliebscher.github.io/AllWeatherJS/examples/cloud-forms.html) places five kinds of clouds over a valley. Fly through the crown of a congestus, compare analytic and learned lighting, or watch three formations at different distances. Save a linear 2K or 4K Radiance panorama. See the [placement and HDR guide](docs/cloud-forms.md).
 
 <p align="center"><img src="docs/media/cloud-forms.webp" width="920" alt="A distant anvil cloud and a cumulus tower with glowing edges in front of the rising sun"></p>
 
@@ -225,7 +228,7 @@ On a shared NVIDIA machine, use `npm run test:cloud-forms -- --guarded` for the 
 
 The first browser check exercises the demo under WebGL. The second runs the production build on WebGPU. The `test:webgpu` suite compares both renderer paths, including camera changes, shadows and precipitation. Add `--reversed-depth` to that suite to check reversed depth. The lens checks cover both depth conventions in the woodland. `test:skies` needs a GPU and compares the ordinary skies with `origin/main`. Software-rendered comparisons test correctness. Measure performance on the devices and in the scenes you intend to support.
 
-`npm run build:pages` prepares the demo, standalone examples, four films and licence notices in `dist/`. The npm tarball contains the runtime and guides.
+`npm run build:pages` prepares the demo, standalone examples, five films and licence notices in `dist/`. The npm tarball contains the runtime and guides.
 
 </details>
 
@@ -233,6 +236,6 @@ The first browser check exercises the demo under WebGL. The second runs the prod
 
 The [cloud method notes](docs/cloud-forms.md#what-came-from-where) and [NOTICE](NOTICE) credit the rendering research and reference projects. The five form volumes and optional lighting weights were generated for AllWeatherJS.
 
-The valley, trees, weather field and stereo ambience are generated locally. [Skies](https://maxliebscher.github.io/AllWeatherJS/AllWeatherJS-Skies.mp4) follows a single continuous camera move through the valley, rendered in WebGL 2 and presented at 1920 × 1080 and 60 frames per second. The film uses a choreographed weather timeline, a detailed stand of spruce trees, a breakable crown and an original score. The live station has its own interactive weather, wind, rain and thunder.
+The valley, trees, weather field and stereo ambience are generated locally. The [trailer](https://maxliebscher.github.io/AllWeatherJS/AllWeatherJS-Trailer-2.mp4) follows a choreographed flight, rendered frame by frame in WebGPU with the clouds, lakes and light of the free flight. Its wind and thunder come from the library’s own sound engine. [Skies](https://maxliebscher.github.io/AllWeatherJS/AllWeatherJS-Skies.mp4) follows a single continuous camera move through the valley, rendered in WebGL 2 and presented at 1920 × 1080 and 60 frames per second. The film uses a choreographed weather timeline, a detailed stand of spruce trees, a breakable crown and an original score. The live station has its own interactive weather, wind, rain and thunder.
 
 [AllWeatherJS](LICENSE) and [Three.js](https://github.com/mrdoob/three.js/blob/dev/LICENSE) use the MIT license.

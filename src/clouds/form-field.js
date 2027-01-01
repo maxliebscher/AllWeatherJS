@@ -20,8 +20,8 @@ export function formField(count,shadow=false,layered=false){
   if(!count)return '';
   return /*glsl*/`
 uniform highp sampler3D formLightGrid;
-uniform vec4 formAtlas;
-${slots(count,i=>`${shadow?'':`uniform highp sampler3D formData${i};
+uniform vec4 formAtlas,formFade;
+${shadow?'':'uniform vec4 formEdge;\nuniform float formRelief;\n'}${slots(count,i=>`${shadow?'':`uniform highp sampler3D formData${i};
 uniform highp sampler3D formBounds${i};
 uniform vec4 formGrain${i},formCells${i};
 `}uniform vec4 formCentre${i},formScale${i},formMap${i};
@@ -45,6 +45,10 @@ vec4 formGrid(vec3 q,vec4 box){
   vec4 v=textureLod(formLightGrid,cell*formAtlas.xyz,0.);
   return vec4((exp2(v.r*16.)-1.)/64.,v.g,v.b,(exp2(v.a*16.)-1.)/64.);
 }
+// A placement that is still forming casts only its share of the shadow.
+vec4 formFaded(vec4 v,float fade){
+  return vec4(v.r*fade,mix(vec2(1.),v.gb,fade),v.a*fade);
+}
 ${shadow?`
 // Ground receivers see the complete column in either direction along
 // the projection, clipped at ground height.
@@ -56,12 +60,23 @@ float formColumn(vec3 p){
   vec2 hit${i}=formInterval(pos${i},dir${i});
   if(sunDir.y>.00001)hit${i}.x=max(hit${i}.x,-p.y/sunDir.y);
   if(sunDir.y<-.00001)hit${i}.y=min(hit${i}.y,-p.y/sunDir.y);
-  if(hit${i}.y>hit${i}.x)optical+=formGrid(pos${i}+dir${i}*hit${i}.x,formMap${i}).x;
+  if(hit${i}.y>hit${i}.x)optical+=formGrid(pos${i}+dir${i}*hit${i}.x,formMap${i}).x*formFade.${'xyzw'[i]};
   `)}
   return optical;
 }
 `:`
 ${formMedium}${layered?bankVisibility:''}
+// A form can reach the sides of its box. Fray it there, so that a visitor
+// who comes round the side does not see where the volume ends.
+float formFray(vec3 q,float edge){
+  vec2 rim=min(q.xz,1.-q.xz);
+  float room=min(rim.x,rim.y);
+  if(room>=edge*2.2)return 1.;
+  vec4 wide=textureLod(formNoise,q.zxy*vec3(1.9,.7,1.3)+.23,0.);
+  vec4 fine=textureLod(formNoise,q.yzx*vec3(3.1,5.3,2.3)+.61,1.);
+  float cut=edge*(.12+1.55*smoothstep(.3,.72,.62*wide.r+.38*fine.b));
+  return smoothstep(cut,cut+.3*edge,room);
+}
 // Evaporation at the supercell's base leaves a low veil between scraps
 // of denser water. Shear the noise in box space so it moves with the wall.
 float formSkirt(vec3 q,float range){
@@ -86,7 +101,7 @@ vec4 formLighting(vec3 p,float footprint,float eye,vec4 centreWater){
   vec2 hit${i}=formInterval(pos${i},dir${i});
   vec4 sky${i}=vec4(0.,1.,1.,0.);
   if(pos${i}.y<1.&&pos${i}.x>0.&&pos${i}.x<1.&&pos${i}.z>0.&&pos${i}.z<1.){
-    sky${i}=formGrid(pos${i},formMap${i});
+    sky${i}=formFaded(formGrid(pos${i},formMap${i}),formFade.${'xyzw'[i]});
     light.a+=sky${i}.a;
   }
   if(hit${i}.y>max(0.,hit${i}.x)){
@@ -115,7 +130,7 @@ vec4 formLighting(vec3 p,float footprint,float eye,vec4 centreWater){
       variation=min(1.,24.*abs(startMass-mass));
       light.r+=mass*end*${formExtinction}*formCentre${i}.w;
     }
-    if(end<hit${i}.y)farLight=formGrid(pos${i}+dir${i}*end,formMap${i});
+    if(end<hit${i}.y)farLight=formFaded(formGrid(pos${i}+dir${i}*end,formMap${i}),formFade.${'xyzw'[i]});
     // Exponentiating a filtered column underestimates transmission at
     // a grazing boundary. Limit this correction to varying densities
     // and partially transmitting columns. Preserve solid shadows.
@@ -178,12 +193,14 @@ export function formSegments(count,layered=false){
     vec3 localEye${i}=formLocal(origin-formCentre${i}.xyz,formTurn${i},formScale${i}.xyz)+.5;
     vec2 box${i}=formInterval(localEye${i},localRay${i});
     box${i}.x=max(0.,box${i}.x);
-    box${i}.y=min(limit,box${i}.y);
+    box${i}.y=formFade.${'xyzw'[i]}>0.?min(limit,box${i}.y):-1.;
     float metres${i}=1./max(.0000001,length(localRay${i}*formCells${i}.xyz));`)}
-    // How deep the eye itself sits in a cloud, 0 outside.
+    // How deep the eye itself sits in a cloud. It starts a little outside,
+    // so that a wall opens into shreds on the approach.
     float within=0.;
     ${slots(count,i=>`if(box${i}.y>0.&&box${i}.x<=0.){
-      within=max(within,smoothstep(.45,.98,textureLod(formData${i},localEye${i},0.).r));
+      float gap=(textureLod(formBounds${i},localEye${i},0.).r*255.-110.)*.25/(formScale${i}.x*formCells${i}.x);
+      within=max(within,(1.-smoothstep(-90.,210.,gap))*formFade.${'xyzw'[i]});
     }
     `)}
     float cursor=0.;
@@ -251,6 +268,7 @@ export function formSegments(count,layered=false){
         }${layered?`else if(fineStride>0.)stepSize=min(stepSize,fineStride);`:''}
         stepSize=min(stepSize,cursor-frontEdge);
         float nearby=1.-smoothstep(70.,150.,frontEdge);
+        float close=formRelief*(1.-smoothstep(120.,1100.,frontEdge));
         float phase=fract(n+jitter*max(roam,nearby));
         ${layered?'if(fineStride==0.)':''}phase=.054+.892*phase;
         float distance=frontEdge+stepSize*phase;
@@ -267,9 +285,10 @@ export function formSegments(count,layered=false){
             skip=min(skip,sdf*metres${i});
             if(sdf<0.){
               float profile=textureLod(formData${i},q,0.).r;
+              if(formEdge.${'xyzw'[i]}>0.)profile*=formFray(q,formEdge.${'xyzw'[i]});
               if(profile>.091*formScale${i}.w){
                 float mip=max(0.,log2(max(.001,distance*halfPixel*128./formCells${i}.w)));
-                float water=formSample(q,formGrain${i},formScale${i}.w,profile,block,mip,nearby);
+                float water=formSample(q,formGrain${i},formScale${i}.w,profile,block,mip,nearby+close);
                 // Only supercells have a downwind stretch (grain.w).
                 if(formGrain${i}.w>0.&&q.y<.165&&water>0.){
                   water*=formSkirt(q,length(origin-formCentre${i}.xyz)*formScale${i}.x);

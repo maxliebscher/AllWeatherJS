@@ -3,8 +3,9 @@
 // Contains bright flashes. Playback starts only on request.
 import * as T from 'three'
 import {createWeather,createWeatherSky,createSquall,createDirectedStrikes} from '../src/index.js'
+import {bar,lookAround} from './bar.js'
 
-const query=new URLSearchParams(location.search)
+const query=new URLSearchParams(location.search),look=lookAround()
 const width=Number(query.get('width')??1280),height=Number(query.get('height')??720)
 const fps=30,frames=90
 
@@ -115,6 +116,7 @@ export function render(seconds){
   camera.position.set(.9-1.1*u,1.75+.25*u,11-3.4*u)
   camera.lookAt(-1.2*u,11,-30)
   camera.updateMatrixWorld()
+  look.apply(camera)
 
   strikes.setTime(seconds)
   const state=strikes.applyTo(weatherAt(seconds),lit)
@@ -140,26 +142,7 @@ export function render(seconds){
   renderer.render(screen,flat)
 }
 
-const slider=document.querySelector('input'),button=document.querySelector('button'),label=document.querySelector('output')
-function show(frame){
-  slider.value=frame
-  label.textContent=(frame/fps).toFixed(2)+' s'
-  render(frame/fps)
-}
-let playing=false,started=0,shown=-1
-function tick(now){
-  if(!playing)return
-  const frame=Math.floor((now-started)*fps/1000)%frames
-  if(frame!==shown)show(shown=frame)
-  requestAnimationFrame(tick)
-}
-button.onclick=()=>{
-  playing=!playing
-  button.textContent=playing?'Pause':'Play'
-  shown=-1
-  if(playing)requestAnimationFrame(now=>{started=now-slider.value*1000/fps;tick(now)})
-}
-slider.oninput=()=>{playing=false;button.textContent='Play';show(+slider.value)}
-show(Number(query.get('frame')??0))
-
+// Bright flashes: this page waits for a click or the play button.
+const show=bar({page:'directed-strikes',canvas:renderer.domElement,show:render,fps,frames,look,start:12,poster:18,auto:false,
+  hintText:'Click for lightning (bright flashes), drag to look around'})
 globalThis.filmExample={render,show,frames,fps,renderer,scene,camera,strikes}

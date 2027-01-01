@@ -15,6 +15,22 @@ self.onmessage=async({data:{id,op,value}})=>{
       case 'paint':
         result={pending:lab.paint(value),stats:lab.stats,frameMs:await lab.drained()};
         break;
+      // The flight runs here on its own. No answers: only its state goes back.
+      case 'fly':
+        lab.fly(value,state=>self.postMessage({flight:state}),error=>self.postMessage({flight:{error:error.message}}));
+        break;
+      case 'steer':
+        lab.steer(value);
+        return;
+      case 'resize':
+        lab.resize(value);
+        return;
+      case 'land':
+        lab.land();
+        break;
+      case 'record':
+        result=lab.loop?.record(value);
+        break;
       case 'warm':
         await lab.study.warm();
         break;

@@ -1,5 +1,6 @@
 import {studies,moments,lightView,resetView} from './cloud-views.js';
 import {bindNavigation} from './cloud-controls.js';
+import {bindFlight} from './flight-controls.js';
 
 const $=id=>document.getElementById(id);
 const query=new URLSearchParams(location.search);
@@ -64,8 +65,9 @@ function unveil(){
 async function offscreen(options){
   const job=new Worker(new URL('./cloud-worker.js',import.meta.url),{type:'module'});
   const replies=new Map();
-  let id=0,stopped;
+  let id=0,stopped,told=()=>{};
   job.onmessage=({data})=>{
+    if(data.flight){told(data.flight);return}
     const reply=replies.get(data.id);
     if(!reply)return;
     replies.delete(data.id);
@@ -122,7 +124,12 @@ async function offscreen(options){
     stats.frameMs=result.frameMs;
     return result.pending;
   }
-  return {study,stats,paint,offscreen:true,dispose(){if(!stopped)job.postMessage({op:'dispose'})}};
+  const tell=(op,value)=>{if(!stopped)job.postMessage({op,value})};
+  return {study,stats,paint,offscreen:true,
+    fly(settings,report){told=report;return send('fly',settings)},
+    steer:value=>tell('steer',value),resize:value=>tell('resize',value),
+    land(){told=()=>{};return send('land')},record:value=>send('record',value),
+    dispose(){if(!stopped)job.postMessage({op:'dispose'})}};
 }
 
 async function startRenderer(){
@@ -173,6 +180,76 @@ async function boot(){
   let moment=null,cruise=null,cruised=0;
   let frame=0,last=0,flying=false,ready=false,saving=false;
   const navigation=bindNavigation(canvas,study,request);
+  // The free flight has its own loop next to the renderer. This page only
+  // passes the controls on and shows what comes back.
+  let flown=null,halted=false,hinted=0;
+  const cockpit=bindFlight(canvas,{send:value=>lab.steer(value),leave:()=>land(),pause:()=>halt(),light:name=>relight(name)});
+  const size=()=>({width:innerWidth,height:innerHeight,auto:$('quality').value==='auto'});
+  function relight(name){
+    flown.light=name;
+    lab.steer({moment:name});
+    for(const key of Object.keys(moments))pressed('at-'+key,key===name);
+  }
+  function halt(value=!halted){
+    halted=value;
+    pressed('hold',halted);
+    $('hold').textContent=halted?'Go on':'Pause';
+    lab.steer({pause:halted});
+  }
+  function instruments(state){
+    if(!flown)return;
+    if(state.error){fail(new Error(state.error));return}
+    flown.state=state;
+    $('kmh').textContent=Math.round(state.speed*.36)*10+' km/h';
+    if(document.activeElement!==$('speed'))$('speed').value=Math.round(state.share*100);
+  }
+  async function takeOff(){
+    if(flown||!ready&&!status.textContent)return;
+    const ticket=++revision;
+    const back={kind:study.kind,moment};
+    const light=['sunrise','midday','dusk','storm'].includes(moment)?moment:'afternoon';
+    navigation.clear();
+    flying=ready=halted=false;moment=cruise=held=null;
+    status.textContent='Preparing your flight…';
+    let done=false;
+    try{done=await study.select('world',light)}catch(error){fail(error)}
+    if(ticket!==revision)return;
+    if(!done){show(back.kind,back.moment).catch(fail);return}
+    flown={back,light};
+    document.body.classList.add('flying');
+    for(const key of Object.keys(moments))pressed('at-'+key,key===light);
+    halt(false);
+    await lab.fly(size(),instruments,fail);
+    cockpit.start();
+    status.textContent='';unveil();
+    const touch=matchMedia('(pointer: coarse)').matches;
+    $('hint').textContent=touch?'One finger steers, a second one sets the speed':'Drag to steer · W and S for speed · Shift to go faster · Esc to leave';
+    $('hint').hidden=false;
+    clearTimeout(hinted);hinted=setTimeout(()=>{$('hint').hidden=true},7000);
+  }
+  async function land(){
+    if(!flown)return;
+    const {back}=flown;
+    flown=null;
+    cockpit.stop();
+    $('hint').hidden=true;
+    document.body.classList.remove('flying');
+    await lab.land();
+    await show(back.kind,back.moment).catch(fail);
+  }
+  // Space holds whatever moves and lets it go on from the same picture.
+  let held=null,press=null;
+  function hold(){
+    if(view.wind||flying||cruise){
+      held={wind:view.wind,flying,cruise};
+      view.wind=flying=false;cruise=null;
+    }else if(held){
+      ({flying,cruise}=held);view.wind=held.wind;held=null;
+    }else return;
+    last=performance.now();
+    labels();
+    request();
+  }
   const pressed=(id,value)=>$(id).setAttribute('aria-pressed',String(value));
   const pad=i=>String(i).padStart(2,'0');
   function labels(){
@@ -242,11 +319,11 @@ async function boot(){
     $('detail').textContent=moments[name].detail;
     saveLocation();
   }
-  const visit=name=>show(moments[name].kind,name);
+  const visit=name=>flown?relight(name):show(moments[name].kind,name);
   async function show(kind,name=null){
     const ticket=++revision;
     navigation.clear();
-    flying=ready=false;moment=cruise=null;
+    flying=ready=false;moment=cruise=held=null;
     $('export').disabled=true;
     status.textContent='Loading '+studies[kind].title+'…';
     if(!await study.select(kind,name?'manual':$('angle').value,name?moments[name].bank??true:undefined)||ticket!==revision)return;
@@ -269,7 +346,7 @@ async function boot(){
   }
   const jump=step=>show(kinds[(kinds.indexOf($('kind').value)+step+kinds.length)%kinds.length]).catch(fail);
   function reset(){
-    flying=false;moment=cruise=null;
+    flying=false;moment=cruise=held=null;
     navigation.clear();
     study.reset();
     request();
@@ -277,6 +354,15 @@ async function boot(){
   await show(start,opening);
   lab.stats.readyMs=performance.now()-startTime;
   if(query.get('warm')!=='off')setTimeout(()=>study.warm().catch(()=>{}),900);
+  if(backend==='webgpu'){
+    $('pilot').hidden=false;
+    $('pilot').onclick=()=>takeOff();
+    $('land').onclick=()=>land();
+    $('hold').onclick=()=>halt();
+    $('speed').oninput=()=>lab.steer({pace:Number($('speed').value)/100});
+    $('speed').onchange=()=>$('speed').blur();
+    if(query.has('fly'))takeOff();
+  }
   $('prev').onclick=()=>jump(-1);
   $('next').onclick=()=>jump(1);
   $('kind').onchange=event=>show(event.target.value).catch(fail);
@@ -285,7 +371,7 @@ async function boot(){
     view.quality=value==='auto'?quality:value;
     samples=0;saveLocation();request();
   };
-  for(const key of Object.keys(moments))$('at-'+key).onclick=()=>visit(key).catch(fail);
+  for(const key of Object.keys(moments))$('at-'+key).onclick=()=>visit(key)?.catch(fail);
   $('home').onclick=reset;
   $('bank').onclick=()=>{view.bank=!view.bank;request()};
   $('wind').onclick=()=>{
@@ -316,9 +402,27 @@ async function boot(){
     view.flight=Number($('travel').value)/1000;
     request();
   };
+  // A click without a drag starts the flight from its beginning.
+  canvas.addEventListener('pointerdown',e=>{press=e.isPrimary&&e.button===0?[e.clientX,e.clientY]:null});
+  canvas.addEventListener('pointercancel',()=>{press=null});
+  canvas.addEventListener('pointerup',e=>{
+    if(ready&&press&&Math.hypot(e.clientX-press[0],e.clientY-press[1])<7){
+      view.shadow=false;moment=cruise=held=null;
+      view.flight=0;flying=true;
+      last=performance.now();
+      request();
+    }
+    press=null;
+  });
+  // A clicked button keeps no focus, so that space still means pause.
+  document.addEventListener('click',e=>{if(e.detail)e.target.closest?.('button')?.blur()});
   window.addEventListener('keydown',e=>{
-    if(e.ctrlKey||e.altKey||e.metaKey||e.target.matches('input,select'))return;
+    if(flown||e.ctrlKey||e.altKey||e.metaKey||e.target.matches('input,select'))return;
     if(navigation.key(e))return;
+    if(e.key===' '&&!e.target.matches('button:focus-visible,a:focus-visible')){
+      e.preventDefault();
+      if(!e.repeat)hold();
+    }
     if(e.key==='ArrowRight')jump(1);
     if(e.key==='ArrowLeft')jump(-1);
     if(/^[1-7]$/.test(e.key))show(kinds[Number(e.key)-1]).catch(fail);
@@ -346,8 +450,10 @@ async function boot(){
       button.disabled=!ready;
     }
   };
-  window.addEventListener('resize',request);
-  document.addEventListener('visibilitychange',()=>{last=performance.now();request()});
+  window.addEventListener('resize',()=>{if(flown)lab.resize(size());request()});
+  document.addEventListener('visibilitychange',()=>{
+    if(flown&&document.hidden&&!halted)halt(true);
+    last=performance.now();request()});
   window.addEventListener('pagehide',event=>{
     if(event.persisted)return;
     ready=false;
@@ -355,7 +461,7 @@ async function boot(){
     revision++;
     lab.dispose();
   });
-  return {...lab,show,paint};
+  return {...lab,show,paint,takeOff,land,get flown(){return flown}};
 }
 
 function fail(error){

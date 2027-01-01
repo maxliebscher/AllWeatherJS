@@ -13,7 +13,7 @@ uniform int scaledView;
 uniform vec3 moved;
 uniform vec2 oldLens,pixelSize,offset,scale;
 uniform vec4 oldOffset;
-uniform float retention,cloud,tracking,settle,wide,raised;
+uniform float retention,cloud,tracking,settle,wide,raised,soft;
 vec4 tap(vec2 p){
   return texture2D(presentFrame,scale*clamp(p,pixelSize*.5,1.-pixelSize*.5));
 }
@@ -67,6 +67,18 @@ void main(){
     float scatter=max(smoothstep(.003,.084,contrast),.77*smoothstep(3600.,6000.,filtered.a));
     now=mix(now,filtered,bank*scatter);
   }
+  // Inside a cloud every ray is random and nothing has an outline.
+  if(soft>0.){
+    vec4 round=enlarged(p)*.2;
+    for(int k=0;k<8;k++){
+      float a=float(k)*.7853982+.39;
+      round+=.1*tap(p+pixelSize*(k%2==0?1.9:3.7)*vec2(cos(a),sin(a)));
+    }
+    now=mix(now,round,soft);
+    filtered=mix(filtered,now,soft);
+    s0=mix(s0,enlarged(p+ds*2.),soft);s1=mix(s1,enlarged(p+vec2(-ds.x,ds.y)*2.),soft);
+    s2=mix(s2,enlarged(p-ds*2.),soft);s3=mix(s3,enlarged(p+vec2(ds.x,-ds.y)*2.),soft);
+  }
   vec3 mean=filtered.rgb;
   vec3 low=min(min(s0.rgb,s1.rgb),min(s2.rgb,s3.rgb));
   vec3 high=max(max(s0.rgb,s1.rgb),max(s2.rgb,s3.rgb));
@@ -95,9 +107,9 @@ void main(){
   reuse*=1.-.75*smoothstep(1.7,5.1,max(now.r,history.r));
   // A soft edge seen against a different background has unreliable
   // parallax. Reject its history in proportion to the depth change.
-  if(tracking>0.){
+  if(max(tracking,soft)>0.){
     float change=abs(history.a-now.a)/max(1.,max(now.a,history.a));
-    reuse*=1.-.72*tracking*smoothstep(.055,.4,change);
+    reuse*=1.-max(.72*tracking,.5*soft)*smoothstep(.055,.4,change);
   }
   // Where a flash or a new edge leaves no history, hide the strata.
   float bare=bank*(1.-smoothstep(.3,.66,reuse));
@@ -111,6 +123,9 @@ void main(){
 // screen changes only after the last strip, so no seam is ever visible.
 export function createSkyHistory(settle=0){
   const strip={index:0,count:1};
+  // A fixed share of the target for every moving frame. The host may nudge
+  // it in small steps: the average on screen keeps its size and carries on.
+  let scale=null;
   let settled=0,open=false,stride=Math.max(1,Math.round(settle*.618));
   const divides=(a,b)=>b?divides(b,a%b):a;
   while(divides(stride,settle)>1)stride++;
@@ -127,7 +142,7 @@ export function createSkyHistory(settle=0){
     presentFrame:{value:null},previousFrame:{value:null},
     toPrevious:{value:toPrevious},oldLens:{value:prevLens},oldOffset:{value:prevOffset},moved:{value:moved},
     previousBasis:{value:new T.Matrix3()},scaledView:{value:0},
-    retention:{value:0},tracking:{value:0},settle:{value:0},wide:{value:0},raised:{value:0},scale:{value:new T.Vector2(1,1)},
+    retention:{value:0},tracking:{value:0},settle:{value:0},wide:{value:0},raised:{value:0},soft:{value:0},scale:{value:new T.Vector2(1,1)},
   };
   const stats={first:0,reused:0,stationary:0,settling:0,traced:[0,0]};
   let time=-1,phase=0,mode=-1,noise,weather,cover,mist,night,evening,rain,snow,front,speed,previousKey;
@@ -222,12 +237,12 @@ export function createSkyHistory(settle=0){
     const rapid=valid&&travel>=36;
     resolve.tracking.value=rapid?T.MathUtils.smoothstep(travel,36,103):0;
     // With a refinement to follow, a cut is a quick, reduced frame.
-    const ratio=valid?(rapid?.6:.5):settle&&u.mode.value===0?.6:1;
+    const ratio=valid?(scale??(rapid?.6:.5)):settle&&u.mode.value===0?.6:1;
     const w=Math.ceil(width*ratio),h=Math.ceil(height*ratio);
     u.pixelSize.value.set(1/w,1/h);resolve.scale.value.set(w/width,h/height);
     stats.traced[0]=w;stats.traced[1]=h;
     if(!valid)return 'first';
-    return rapid?'rapid':'motion';
+    return rapid&&scale===null?'rapid':'motion';
   }
   function save(camera,u,key){
     eye.copy(u.origin.value);sun.copy(u.sunDir.value);wind.copy(u.flow.value);
@@ -248,5 +263,5 @@ export function createSkyHistory(settle=0){
     front=u.rainFront.value;speed=u.airSpeed.value;
     previousKey=key;
   }
-  return {resolve,stats,strip,prepare,save,invalidate:()=>{previousKey=undefined}};
+  return {resolve,stats,strip,prepare,save,set scale(value){scale=value},invalidate:()=>{previousKey=undefined}};
 }

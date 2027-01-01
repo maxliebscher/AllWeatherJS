@@ -10,6 +10,32 @@ Use **Fly through** on a single study. **Layers** toggles the weather bank and h
 
 The two renderers share the API. The demo uses native WebGPU where the browser offers a hardware adapter. Otherwise, or if the device fails to start, it uses WebGL2 with `EXT_color_buffer_float`. Add `?renderer=webgl` or `?renderer=webgpu` to choose one. Try `?quality=high&form=supercell&angle=side&model=neural`. The other sun presets are `noon`, `back` and `afternoon`. ACES at exposure 0.715 applies to the screen. A static interleaved pattern dithers the final sky by about one display level. WebGL adds it after colour conversion. WebGPU estimates the step in the linear buffer before Three's canvas transform. Offscreen render targets, reflections and HDR files keep their original values.
 
+## Fly yourself
+
+**Fly yourself** puts you in front of a tower at sunrise, in one world with all five forms. Add `?fly` to start there. It needs WebGPU.
+
+| | |
+| --- | --- |
+| Drag, or click to hand the mouse over | Steer |
+| A and D, arrow keys | Turn, climb and dive |
+| W and S, wheel, slider | Speed from 320 to 1,730 km/h |
+| Shift | Two and a half times as fast |
+| 1 to 4 | Sunrise, midday, dusk, storm |
+| Space, Esc | Pause, leave |
+
+On a touchscreen one finger steers and a second one changes the speed. The aircraft cannot hit the ground, and it turns back gently at the edge of the world. The storm contains flashes.
+
+[The flight model](../examples/free-flight.js) is plain JavaScript without a renderer: the pilot, the world plan, the light moods and the order of the strikes. [The scene](../examples/flight-scene.js) connects it to the sky. Only four placements fit in the shader, so the plan changes them while nobody can see it: behind the camera, or while the eye is deep inside a cloud. A distant one dissolves over seven seconds. In **Auto** the traced resolution follows the measured frame time in steps of at most 4 %.
+
+The lakes look up the finished sky of the same frame along the mirrored view, through `sky.reflection`. Clouds outside the picture are missing from the mirror and give way to the colour of the horizon.
+
+Four controls support this in your own host:
+
+- `sky.prepareCloudForms(entries, direction, onSlice, { keepHistory, hold })` keeps the accumulated picture through the change and keeps the textures of the volumes in `hold`.
+- `sky.fadeCloudForms(weights, detail)` scales the extinction and the shadow of each placement from 0 to 1. `detail` deepens the folds within a kilometre of the eye.
+- `sky.setMotionScale(scale)` sets the traced share of a moving frame from 0.25 to 1. `null` restores the default. `sky.setMotionFilter(amount)` smooths the grain for an eye inside a cloud.
+- A placement's `edge` from 0 to 0.25 frays the sides of its box. Use it for forms that reach the boundary, such as the anvil and the canopy.
+
 ## Place a cloud
 
 The host owns the renderer, scene and perspective camera. Positions are in metres, with Y up. This example looks at a thunderhead from about 19 km away.

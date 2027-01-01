@@ -1,5 +1,12 @@
 # AllWeatherJS changelog
 
+## Free flight
+
+- **Fly yourself** in the [cloud forms example](docs/cloud-forms.md#fly-yourself) lets you steer through towers, waves, a pouch canopy and a thunderstorm with mouse, keys or touch. It needs WebGPU.
+- Cloud placements can fade, fray at the sides of their box and change without a visible cut: `fadeCloudForms`, `setMotionScale`, `setMotionFilter`, the `edge` of a placement and the options of `prepareCloudForms`.
+- A wall of cloud opens into shreds as the eye comes close. Before, the change started only inside.
+- `createLightning({ maxWidth })` widens the channel for strikes many kilometres away.
+
 ## Cloud layers and storm effects
 
 - `createWeather({cloudscape})` places cloud streets, a low shelf, gaps in the deck and a moving shower in world space. A local shower drives `state.rain` at the observer while `state.front` retains the regional rate. See [cloud layers and showers](docs/weather.md#cloud-layers-and-showers). The ordinary two-layer layout remains the default.

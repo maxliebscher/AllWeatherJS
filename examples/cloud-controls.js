@@ -1,4 +1,4 @@
-import {navigate} from './cloud-views.js';
+import {navigate,studies} from './cloud-views.js';
 
 // Operate on the same small view snapshot on the main thread and in
 // worker mode. Two captured pointers zoom, one orbits or looks around.
@@ -6,7 +6,7 @@ export function bindNavigation(canvas,study,request){
   const points=new Map();
   function change(yaw,rise,zoom){
     const {view,kind}=study;
-    if(!kind)return;
+    if(!kind||!Object.hasOwn(studies,kind))return;
     const oldYaw=view.yaw,oldRise=view.rise,oldZoom=view.zoom;
     navigate(view,kind,yaw,rise,zoom,canvas.clientWidth/canvas.clientHeight||1);
     if(view.yaw!==oldYaw||view.rise!==oldRise||view.zoom!==oldZoom)request();

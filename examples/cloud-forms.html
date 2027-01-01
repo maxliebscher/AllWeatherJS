@@ -53,6 +53,17 @@
     output{position:fixed;left:50%;top:52%;transform:translate(-50%,-50%);background:#10273de6;
       border-radius:12px;padding:14px 18px;text-align:center;max-width:90vw}
     output:empty{display:none}
+    #cockpit,body.flying header,body.flying section,body.flying footer>.row:not(#cockpit):not(.moments),body.flying .place,body.flying #pilot{display:none}
+    body.flying #cockpit{display:flex}
+    body.flying{justify-content:flex-end}
+    body.flying .moments{flex:0 1 auto;border:0;padding:0}
+    #pilot{color:#172834;background:var(--sun);border-color:transparent;padding-inline:16px}
+    #pilot:hover{background:#ffedc5}
+    #speed{width:clamp(80px,10vw,150px)}
+    #kmh{font:600 15px/1 ui-monospace,monospace;min-width:9ch;text-align:right;white-space:nowrap}
+    #hint{position:fixed;z-index:1;left:50%;bottom:104px;transform:translateX(-50%);padding:8px 16px;border-radius:999px;
+      background:#10273de0;max-width:92vw;text-align:center;pointer-events:none}
+    #hint[hidden],#pilot[hidden]{display:none}
     #poster{position:fixed;inset:0;width:100%;height:100%;object-fit:cover;pointer-events:none;transition:opacity .7s}
     #poster.done{opacity:0}
     @media(prefers-reduced-motion:reduce){#poster{transition:none}}
@@ -90,7 +101,7 @@
   </style>
 </head>
 <body>
-  <canvas tabindex="0" aria-label="Drag to look around. Scroll, pinch or press plus and minus to zoom. Up and down tilt the view. Left and right switch clouds."></canvas>
+  <canvas tabindex="0" aria-label="Drag to look around. Scroll, pinch or press plus and minus to zoom. Up and down tilt the view. Left and right switch clouds. Click to fly through, space pauses."></canvas>
   <img id="poster" src="../docs/media/cloud-forms.webp" alt="" hidden>
   <header>
     <a href="../index.html" aria-label="AllWeatherJS weather station">
@@ -118,12 +129,20 @@
     <h1><span id="name">Cloud forms</span><select id="kind" aria-label="Cloud form"></select></h1>
     <p id="detail"></p>
   </section>
+  <p id="hint" hidden></p>
   <output role="status">Preparing the sky…</output>
   <footer>
     <div class="row moments" role="group" aria-label="Place and time of day">
+      <button id="pilot" hidden>Fly yourself</button>
       <button id="at-sunrise">Sunrise</button><button id="at-midday">Midday</button>
-      <button id="at-close">Close up</button><button id="at-inside">Inside</button><button id="at-above">Above</button>
+      <button class="place" id="at-close">Close up</button><button class="place" id="at-inside">Inside</button><button class="place" id="at-above">Above</button>
       <button id="at-dusk">Dusk</button><button id="at-storm">Storm</button>
+    </div>
+    <div class="row" id="cockpit" role="group" aria-label="Flight">
+      <button id="land">Leave</button>
+      <button id="hold" aria-pressed="false">Pause</button>
+      <label>Speed <input id="speed" type="range" min="0" max="100" value="41" aria-label="Speed"></label>
+      <span id="kmh">900 km/h</span>
     </div>
     <div class="row">
       <button id="fly" aria-pressed="false">Fly through</button>

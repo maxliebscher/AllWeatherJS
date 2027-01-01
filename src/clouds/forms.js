@@ -57,7 +57,7 @@ export function placements(forms){
   if(!Array.isArray(forms))throw new TypeError('Expected an array of cloud forms');
   if(forms.length>limit)throw new RangeError('At most four cloud forms per sky');
   return Array.from(forms,item=>{
-    const {volume,position,size,bearing=0,density=1,drift=1}=item??{};
+    const {volume,position,size,bearing=0,density=1,drift=1,edge=0}=item??{};
     const {kind,data,width,height,depth}=volume??{};
     if(!cloudFormKinds.includes(kind)||!(data instanceof Uint8Array)||
       ![width,height,depth].every(n=>Number.isInteger(n)&&n>=2&&n<=255)||
@@ -67,8 +67,8 @@ export function placements(forms){
         !(volume.material instanceof Uint8Array)||volume.distance.length!==data.length/8||
         volume.material.length!==data.length/8)))throw new TypeError('Expected a volume from prepareCloudForm()');
     if(!point(position)||!point(size)||![size.x,size.y,size.z].every(n=>n>0&&finite(1/n))||
-      !finite(bearing)||!finite(density)||density<0||density>4||!finite(drift)||drift<0||drift>1){
-      throw new RangeError('Expected finite cloud position, positive size, bearing, density 0–4 and drift 0–1');
+      !finite(bearing)||!finite(density)||density<0||density>4||!finite(drift)||drift<0||drift>1||!finite(edge)||edge<0||edge>.25){
+      throw new RangeError('Expected finite cloud position, positive size, bearing, density 0–4, drift 0–1 and edge 0–0.25');
     }
     const angle=(bearing%360)*Math.PI/180;
     // Coordinate scale is local to the moving box. Both lighting and
@@ -78,7 +78,7 @@ export function placements(forms){
     const grain=new Vector4(size.x/period,size.y/period,size.z/period,kind==='supercell'?.89:0);
     if(kind==='lenticular'){grain.x*=.296;grain.z*=.751}
     const sunLoss=item[formSunLoss]??0;
-    return {volume,grain,sunLoss,cells:new Vector4(width,height,depth,period),x:position.x,y:position.y,z:position.z,density,drift,
+    return {volume,grain,sunLoss,cells:new Vector4(width,height,depth,period),x:position.x,y:position.y,z:position.z,density,drift,edge,
       turn:new Vector2(Math.cos(angle),Math.sin(angle)),
       scale:new Vector4(1/size.x,1/size.y,1/size.z,erosion[kind])};
   }).filter(item=>item.density>0);
@@ -137,8 +137,10 @@ export function createFormSet(uniforms,initial,renderer){
   const noise=uniforms.formNoise={value:null};
   const grid=uniforms.formLightGrid={value:null},atlas=uniforms.formAtlas={value:new Vector4()};
   const loss=uniforms.formSunLoss={value:new Vector4(0,0,0,0)};
+  const fade=uniforms.formFade={value:new Vector4(1,1,1,1)};
+  const edge=uniforms.formEdge={value:new Vector4(0,0,0,0)},relief=uniforms.formRelief={value:0};
   let items=[],pending=initial,textures=new Map(),lights=null;
-  let revision=0,staged=null;
+  let revision=0,staged=null,held=new Set();
   function replace(next,prepared=null){
     revision++;
     staged?.lights?.texture.dispose();
@@ -191,6 +193,19 @@ export function createFormSet(uniforms,initial,renderer){
     // support, density and vertical light grids before the first update.
     initialize:()=>stage(initial),
     replace(forms){replace(placements(forms))},
+    // Optical depth per slot, 0 to 1. The light grid stays as it is, so a
+    // placement can form or dissolve at the cost of one uniform.
+    // detail adds depth to the folds within a kilometre of the eye.
+    fade(weights,detail=0){
+      if(!Array.isArray(weights)||weights.length>limit||weights.some(w=>!finite(w)||w<0||w>1)){
+        throw new RangeError('Expected up to four weights from 0 to 1');
+      }
+      if(!finite(detail)||detail<0||detail>3)throw new RangeError('Expected a detail from 0 to 3');
+      relief.value=detail;
+      for(let i=0;i<limit;i++)fade.value.setComponent(i,weights[i]??1);
+    },
+    // Volumes that keep their textures while they are not placed.
+    hold(volumes){held=new Set(volumes)},
     sync(flow){
       if(pending){
         const rebuild=!!staged||items.length!==pending.length||pending.some((item,i)=>{
@@ -215,6 +230,7 @@ export function createFormSet(uniforms,initial,renderer){
         for(let i=0;i<limit;i++){
           const item=items[i],slot=uniforms['formData'+i];
           const support=uniforms['formBounds'+i];
+          edge.value.setComponent(i,item?.edge??0);
           if(!item){slot.value=support.value=null;continue}
           loss.value.setComponent(i,item.sunLoss*item.density);
           const {volume,turn,scale,grain,cells}=item;
@@ -226,7 +242,10 @@ export function createFormSet(uniforms,initial,renderer){
           uniforms['formTurn'+i].value.copy(turn);
           uniforms['formScale'+i].value.copy(scale);
         }
-        for(const [key,texture] of textures)if(!next.has(key))texture.dispose();
+        for(const [key,texture] of textures){
+          if(next.has(key))continue;
+          if(held.has(key))next.set(key,texture);else texture.dispose();
+        }
         textures=next;
         if(rebuild){
           lights?.texture.dispose();
@@ -247,7 +266,7 @@ export function createFormSet(uniforms,initial,renderer){
       }
       for(let i=0;i<items.length;i++){
         const {x,y,z,drift,density}=items[i];
-        uniforms['formCentre'+i].value.set(x+(startX-flow.x)*drift,y,z+(startZ-flow.z)*drift,density);
+        uniforms['formCentre'+i].value.set(x+(startX-flow.x)*drift,y,z+(startZ-flow.z)*drift,density*fade.value.getComponent(i));
       }
       return lights?.advance(uniforms.sunDir.value);
     },
