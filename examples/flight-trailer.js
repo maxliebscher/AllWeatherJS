@@ -15,9 +15,9 @@ export const sets=[
     cumulus(box(-3600,2000,5000),box(3300,2700,2900),68),
     cumulus(box(10800,2100,1500),box(4200,3100,3600),20)]},
   {from:11.3,slots:[tower,
-    {...waves,position:box(2950,3900,-2500),bearing:-82},
-    {...lens,position:box(-3000,4900,-9500),bearing:-14},
-    cumulus(box(-7400,2500,-5200),box(4200,3600,3600),68)]},
+    {...waves,position:box(1500,3750,-3500),size:box(6400,1700,1900),bearing:16},
+    {...lens,position:box(-3900,4700,-7800),bearing:-20},
+    cumulus(box(-5600,2100,-3000),box(3600,2900,3200),68)]},
   {from:18,slots:[{...storm,position:box(-2500,5410,-24000)},
     {...pouches,position:box(4600,6000,-8700),size:box(8000,2000,6300)},
     cumulus(box(5800,4500,-5300),box(2100,1900,2100),40),
@@ -25,10 +25,10 @@ export const sets=[
 ];
 // Seconds, then metres. Each set has its own path.
 const paths=[
-  [[-1,4000,540,7800],[0,3930,560,7400],[2,3760,640,6640],[4,3520,930,5900],[5.5,3330,1380,5350],[7,3020,1960,4870],[8.3,2600,2470,4450],
+  [[-1,4100,415,9500],[0,4000,425,8750],[1.5,3880,450,7670],[3,3720,590,6700],[4.3,3540,890,5960],[5.6,3330,1360,5370],[7,3020,1960,4870],[8.3,2600,2470,4450],
     [9.5,2100,2780,4010],[10.5,1600,2900,3600],[11.5,1100,2960,3180],[12.5,700,3000,2500]],
-  [[10.5,1600,2900,3600],[11.5,1100,2960,3180],[12.5,720,3020,2480],[13.4,560,3100,1800],[14.6,640,3320,800],[16,1000,3620,-450],
-    [17,1550,3780,-1450],[18,2500,3880,-2300],[19,3400,3900,-3000]],
+  [[10.5,1600,2900,3600],[11.5,1100,2960,3180],[12.5,720,3020,2480],[13.4,600,3110,1700],[14.6,620,3290,600],[16,800,3470,-900],
+    [17,1010,3520,-2050],[18,1210,3530,-3250],[19,1400,3540,-4400]],
   [[17,6050,4700,-4500],[18,5800,4520,-5250],[19.3,5430,4330,-6300],[20.8,4980,4500,-7500],[22.3,4420,4600,-8800],[24,3700,4330,-10250],
     [25.7,3080,3800,-11600],[27.4,2640,3300,-12700],[29,2420,3050,-13350],[32,2250,2960,-13900],[34,2170,2940,-14150]]
 ];
@@ -60,27 +60,36 @@ function heading(k,t){
   const at=u=>curves[k].map(f=>f(u)),[x,y,z]=at(t-.3),[u,v,w]=at(t+.5);
   return {yaw:Math.atan2(x-u,z-w),pitch:Math.atan2(v-y,Math.hypot(u-x,w-z))};
 }
-const glance=[t=>key(t,[0,.1],[4,.12],[7,.2],[9,0]),t=>key(t,[11,0],[13.5,0],[15,-.3],[16.6,-.2],[18,0]),t=>key(t,[18,0],[20,.1],[23,0])];
+const glance=[t=>key(t,[0,.1],[4,.12],[7,.2],[9,0]),t=>key(t,[11,0],[13.3,0],[14.6,.16],[16.5,0],[18,0]),t=>key(t,[18,0],[20,.1],[23,0])];
 // Flashes in the last part: index of the event and the moment it starts.
 export const flashes=[[23.3,0],[25,1],[26.5,4],[28,3],[30,5]];
-export function at(t){
-  const k=setAt(t),[x,y,z]=curves[k].map(f=>f(t)),way=heading(k,t);
+// The two sets overlap by half a second. The film blends them while both
+// pictures show the inside of a cloud.
+export const overlap=.3;
+export function at(t,k=setAt(t)){
+  const [x,y,z]=curves[k].map(f=>f(t)),way=heading(k,t);
   let yaw=way.yaw+glance[k](t),pitch=way.pitch*.8;
   if(k===2){
     const s=sets[2].slots[0].position,w=ease(t,22.5,26);
     yaw+=turn(yaw,Math.atan2(x-s.x,z-s.z)-.13)*w;
-    pitch+=(.125-pitch)*w;
+    pitch+=(key(t,[22,.12],[27,.1],[29,.07])-pitch)*w;
     pitch+=.13*ease(t,18.8,20.3)*(1-ease(t,22,24));
-  }else if(k===0)pitch+=.1*ease(t,.5,3)*(1-ease(t,7.5,9.5));
+  }else if(k===0){
+    // Past the wall with the eyes on it, not on the sky above.
+    const w=.8*ease(t,2.6,4.6)*(1-ease(t,8.6,10.4)),height=key(t,[2.6,2900],[5.5,2500],[8.5,3100]);
+    yaw+=turn(yaw,Math.atan2(x-2050,z-3050))*w;
+    pitch+=(Math.atan2(height-y,Math.hypot(x-2050,z-3050))*.8-pitch)*w;
+    pitch+=.07*ease(t,.3,2)*(1-ease(t,3,5));
+  }
   const rate=turn(heading(k,t-.25).yaw,heading(k,t+.25).yaw)/.5;
   const roll=clamp(rate*1.25,-.5,.5)*(k===2?1-ease(t,27,30):1);
   const light=k===0?{hour:key(t,[0,4.86],[4,4.98],[9,5.14]),north:-50,storm:0}:
-    k===1?{hour:key(t,[11,18.3],[18,18.5]),north:-12,storm:0}:
-    {hour:key(t,[18,19.03],[21.5,19.12],[25,19.56]),north:26,storm:ease(t,21.5,23)};
+    k===1?{hour:key(t,[11,18.72],[18,18.85]),north:-14,storm:0}:
+    {hour:key(t,[18,19.11],[21.5,19.2],[25,19.56]),north:26,storm:ease(t,21.5,23)};
   let hit=flashes[0];
   for(const flash of flashes)if(t>=flash[0]-.116)hit=flash;
   const index=hit[1],age=t<flashes[0][0]-.116?2.4:t-hit[0];
-  return {set:k,direct:{slots:true,eye:{x,y,z,yaw,pitch,roll,boost:0,speed:400},light,fov:key(t,[0,52],[4,56],[9,62],[14,58],[20,62],[27,50]),
+  return {set:k,direct:{slots:true,eye:{x,y,z,yaw,pitch,roll,boost:0,speed:400},light,fov:key(t,[0,52],[4,56],[9,62],[14,58],[20,62],[24,54],[29,58]),
     strike:{index,lap:0,age},weights:[1,1,1,1].map(formWeight)}};
 }
 export {stormEvents,storm};

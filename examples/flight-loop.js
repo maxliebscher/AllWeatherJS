@@ -76,7 +76,7 @@ export function createFlightLoop({lab,settings,report,fail}){
       if(push)flight.pilot.push(push);
       if(pace!==undefined)flight.pilot.pace(pace);
       Object.assign(flight.input,keys);
-      if(moment)flight.light.go(moment);
+      if(moment)flight.light.go(moment,paused?0:3);
       if(quality)study.view.quality=quality;
       if(pause!==undefined&&pause!==paused){paused=pause;last=null}
       wake();
