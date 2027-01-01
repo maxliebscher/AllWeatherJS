@@ -12,7 +12,7 @@ For a ground observer the [bake](../src/weather/solar-air.js) integrates those s
 
 [Grid tests](../test/air.test.mjs) compare 1,155 channel values to a denser quadrature. [Off-grid tests](../test/daylight.test.mjs) cover three turbidities, two measured sky meridians, the antisolar twilight band and the limiting brightness of thin clouds.
 
-The camera volume, the single read at a cloud's mean distance and the second phase lobe follow [Physically Based Sky, Atmosphere and Cloud Rendering in Frostbite (2016)](https://media.contentapi.ea.com/content/dam/eacom/frostbite/files/s2016-pbs-frostbite-sky-clouds-new.pdf). Only the methods were used.
+Haze between the camera and a cloud comes from a small volume aligned with the camera: every depth slice holds the light scattered so far and the remaining transmittance. A cloud reads it once, at its extinction-weighted mean distance, instead of at every step of the march. The phase function adds a weak backward lobe to the forward peak, so that clouds opposite the sun keep their shape.
 
 The surface helper in [air.js](../src/air.js) integrates exponential layers over a finite segment. It handles rays in both directions and takes the analytic horizontal limit. The cloud shell uses a smaller effective radius to shorten the optical path on a local game map. Shadow distance, cloud size and formation height are artistic controls in this model.
 
