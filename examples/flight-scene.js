@@ -172,6 +172,7 @@ export function createFlight({camera,sky,weather,ground,matte,flash,scene,render
     ground.fill.r+=.12*s.sunset;ground.fill.g+=.17*s.sunset;ground.fill.b+=.3*s.sunset;
     bolt.update(camera,s);
     if(direct)renderer.toneMappingExposure=exposure*(direct.exposure??1);
+    ground.measure(renderer,camera);
     sky.update(s,view.quality);
     renderer.render(scene,camera);
   }

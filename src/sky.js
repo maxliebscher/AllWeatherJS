@@ -135,7 +135,7 @@ export async function createWeatherSky({scene,renderer,camera,quality='medium',f
   const tables=atmosphere===true?await prepareAtmosphere(profile):atmosphere||null;
   const network=cloudFormLighting==='neural'?(await import('./clouds/form-network.js')).formNetwork:'';
   const inputs=skyInputs();
-  if(terrain)inputs.terrain={value:terrain};
+  if(terrain)Object.assign(inputs,{terrain:{value:terrain.plane},landRange:terrain.range,landGrid:terrain.grid});
   let rig=await createVolumeSky(scene,camera,renderer,inputs,fields,backend,tables,forms,network,settle,staged===true);
   let finalStats,formation=null,ambientCover;
   return {
