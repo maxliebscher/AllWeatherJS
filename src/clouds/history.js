@@ -111,6 +111,9 @@ void main(){
 // screen changes only after the last strip, so no seam is ever visible.
 export function createSkyHistory(settle=0){
   const strip={index:0,count:1};
+  // A fixed share of the target for every moving frame. The host may nudge
+  // it in small steps: the average on screen keeps its size and carries on.
+  let scale=null;
   let settled=0,open=false,stride=Math.max(1,Math.round(settle*.618));
   const divides=(a,b)=>b?divides(b,a%b):a;
   while(divides(stride,settle)>1)stride++;
@@ -222,12 +225,12 @@ export function createSkyHistory(settle=0){
     const rapid=valid&&travel>=36;
     resolve.tracking.value=rapid?T.MathUtils.smoothstep(travel,36,103):0;
     // With a refinement to follow, a cut is a quick, reduced frame.
-    const ratio=valid?(rapid?.6:.5):settle&&u.mode.value===0?.6:1;
+    const ratio=valid?(scale??(rapid?.6:.5)):settle&&u.mode.value===0?.6:1;
     const w=Math.ceil(width*ratio),h=Math.ceil(height*ratio);
     u.pixelSize.value.set(1/w,1/h);resolve.scale.value.set(w/width,h/height);
     stats.traced[0]=w;stats.traced[1]=h;
     if(!valid)return 'first';
-    return rapid?'rapid':'motion';
+    return rapid&&scale===null?'rapid':'motion';
   }
   function save(camera,u,key){
     eye.copy(u.origin.value);sun.copy(u.sunDir.value);wind.copy(u.flow.value);
@@ -248,5 +251,5 @@ export function createSkyHistory(settle=0){
     front=u.rainFront.value;speed=u.airSpeed.value;
     previousKey=key;
   }
-  return {resolve,stats,strip,prepare,save,invalidate:()=>{previousKey=undefined}};
+  return {resolve,stats,strip,prepare,save,set scale(value){scale=value},invalidate:()=>{previousKey=undefined}};
 }

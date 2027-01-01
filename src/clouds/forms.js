@@ -137,8 +137,9 @@ export function createFormSet(uniforms,initial,renderer){
   const noise=uniforms.formNoise={value:null};
   const grid=uniforms.formLightGrid={value:null},atlas=uniforms.formAtlas={value:new Vector4()};
   const loss=uniforms.formSunLoss={value:new Vector4(0,0,0,0)};
+  const fade=uniforms.formFade={value:new Vector4(1,1,1,1)};
   let items=[],pending=initial,textures=new Map(),lights=null;
-  let revision=0,staged=null;
+  let revision=0,staged=null,held=new Set();
   function replace(next,prepared=null){
     revision++;
     staged?.lights?.texture.dispose();
@@ -191,6 +192,16 @@ export function createFormSet(uniforms,initial,renderer){
     // support, density and vertical light grids before the first update.
     initialize:()=>stage(initial),
     replace(forms){replace(placements(forms))},
+    // Optical depth per slot, 0 to 1. The light grid stays as it is, so a
+    // placement can form or dissolve at the cost of one uniform.
+    fade(weights){
+      if(!Array.isArray(weights)||weights.length>limit||weights.some(w=>!finite(w)||w<0||w>1)){
+        throw new RangeError('Expected up to four weights from 0 to 1');
+      }
+      for(let i=0;i<limit;i++)fade.value.setComponent(i,weights[i]??1);
+    },
+    // Volumes that keep their textures while they are not placed.
+    hold(volumes){held=new Set(volumes)},
     sync(flow){
       if(pending){
         const rebuild=!!staged||items.length!==pending.length||pending.some((item,i)=>{
@@ -226,7 +237,10 @@ export function createFormSet(uniforms,initial,renderer){
           uniforms['formTurn'+i].value.copy(turn);
           uniforms['formScale'+i].value.copy(scale);
         }
-        for(const [key,texture] of textures)if(!next.has(key))texture.dispose();
+        for(const [key,texture] of textures){
+          if(next.has(key))continue;
+          if(held.has(key))next.set(key,texture);else texture.dispose();
+        }
         textures=next;
         if(rebuild){
           lights?.texture.dispose();
@@ -247,7 +261,7 @@ export function createFormSet(uniforms,initial,renderer){
       }
       for(let i=0;i<items.length;i++){
         const {x,y,z,drift,density}=items[i];
-        uniforms['formCentre'+i].value.set(x+(startX-flow.x)*drift,y,z+(startZ-flow.z)*drift,density);
+        uniforms['formCentre'+i].value.set(x+(startX-flow.x)*drift,y,z+(startZ-flow.z)*drift,density*fade.value.getComponent(i));
       }
       return lights?.advance(uniforms.sunDir.value);
     },

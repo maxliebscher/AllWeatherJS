@@ -10,6 +10,8 @@ import {terrainMatte,terrainProfile,terrainRange} from '../src/clouds/march.js';
 import {studies,lightView,resetView,viewTilt,orbitFrame} from './cloud-views.js';
 import {towerGrowth,flightTower} from './cloud-flight.js';
 import {createMeadow,fieldLight,strikeAt} from './cloud-meadow.js';
+import {createFlight} from './flight-scene.js';
+import {createFlightLoop} from './flight-loop.js';
 export {studies};
 
 const fieldScale=3.45;
@@ -19,7 +21,7 @@ function loadForm(name){
   if(!volumes.has(name))volumes.set(name,prepareCloudForm(name).catch(error=>{volumes.delete(name);throw error}));
   return volumes.get(name);
 }
-const parts=kind=>kind==='front'?[]:kind==='landscape'?['congestus','supercell']:[kind];
+const parts=kind=>kind==='world'?['supercell','congestus','kelvin-helmholtz','mammatus','lenticular']:kind==='front'?[]:kind==='landscape'?['congestus','supercell']:[kind];
 
 // Uniform times along the route, in metres relative to the valley.
 // The second curve is heading, elevation and bank in radians. Heading
@@ -234,7 +236,11 @@ export async function createCloudStudy(renderer,quality='medium',cloudFormLighti
   const view={yaw:0,rise:0,zoom:1,flight:0,shadow:false,bank:false,wind:false,hour:weather.state.hour,north:-36,quality};
   const angles=new T.Vector3();
   let kind,selection=0,anchorTerrain=true,landscape,growth=0,stormClock=0;
+  // The free flight brings its own camera, places and light to this scene.
+  const freeFlight=createFlight({camera,sky,weather,ground,matte,flash,bolt,scene,renderer,native,loadForm,fieldScale,view,
+    hide(){meadow.mesh.visible=false;bolt.group.visible=false}});
   function reset(){
+    if(kind==='world')return freeFlight.restart();
     follow.copy(weather.state.flow);
     stormClock=0;
     resetView(view,kind);
@@ -242,9 +248,16 @@ export async function createCloudStudy(renderer,quality='medium',cloudFormLighti
   }
   async function select(next,angle='afternoon',bank=next==='landscape'||next==='front'){
     const ticket=++selection;
-    if(!Object.hasOwn(studies,next))throw new RangeError('Unknown cloud study');
+    if(next!=='world'&&!Object.hasOwn(studies,next))throw new RangeError('Unknown cloud study');
     const volumes=await Promise.all(parts(next).map(loadForm));
     if(ticket!==selection)return false;
+    freeFlight.leave();
+    if(next==='world'){
+      const staged=await freeFlight.prepare(angle,report);
+      if(!staged||ticket!==selection)return false;
+      kind=next;landscape=null;
+      return true;
+    }
     kind=next;
     anchorTerrain=true;
     position.set(0,studies[kind].altitude,0);
@@ -320,6 +333,7 @@ export async function createCloudStudy(renderer,quality='medium',cloudFormLighti
   }
   function draw(dt=0){
     if(kind==='front')return drawFront(dt);
+    if(kind==='world')return freeFlight.draw(dt);
     const s=weather.state;
     const clouds=!view.bank?0:kind==='landscape'?.44:.295;
     const speed=view.wind ? 5.5 : 0;
@@ -416,13 +430,15 @@ export async function createCloudStudy(renderer,quality='medium',cloudFormLighti
   }
   function dispose(){
     selection++;
+    freeFlight.dispose();
     sky.dispose();bolt.dispose();meadow.dispose();ground.mesh.geometry.dispose();ground.mesh.material.dispose();ground.map.dispose();
   }
   // The other views, one at a time, once the first one is on the screen.
   async function warm(){
     for(const [name,bank] of [['congestus',true],['front',true],['congestus',false],['landscape',true]])await compile(name,bank);
+    await freeFlight.compile().catch(()=>{});
   }
-  return {camera,sky,view,select,warm,draw,reset,lighting,dispose,get state(){return kind==='front'?squall.state:weather.state},
+  return {camera,sky,view,flight:freeFlight,select,warm,draw,reset,lighting,dispose,get state(){return kind==='front'?squall.state:weather.state},
     get kind(){return kind},get duration(){return kind==='landscape'||kind==='front'?20:14}};
 }
 
@@ -482,5 +498,21 @@ export async function createCloudCanvas({canvas,backend,quality,model,ratio,kind
     }
     return performance.now()-start;
   }
-  return {renderer,study,paint,stats,drained,dispose(){study.dispose();renderer.dispose()}};
+  const lab={renderer,study,paint,stats,drained,dispose(){lab.land();study.dispose();renderer.dispose()}};
+  let loop=null;
+  Object.assign(lab,{
+    // Starts the loop of its own that the free flight needs. Call it after
+    // select('world'). report receives the state about ten times a second.
+    fly(settings,report,fail){
+      loop?.stop();
+      loop=createFlightLoop({lab,settings:{...settings},report,fail});
+      loop.start();
+      return loop;
+    },
+    steer(message){loop?.steer(message)},
+    resize(settings){loop?.set(settings)},
+    land(){loop?.stop();loop=null},
+    get loop(){return loop}
+  });
+  return lab;
 }

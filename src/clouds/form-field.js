@@ -20,7 +20,7 @@ export function formField(count,shadow=false,layered=false){
   if(!count)return '';
   return /*glsl*/`
 uniform highp sampler3D formLightGrid;
-uniform vec4 formAtlas;
+uniform vec4 formAtlas,formFade;
 ${slots(count,i=>`${shadow?'':`uniform highp sampler3D formData${i};
 uniform highp sampler3D formBounds${i};
 uniform vec4 formGrain${i},formCells${i};
@@ -45,6 +45,10 @@ vec4 formGrid(vec3 q,vec4 box){
   vec4 v=textureLod(formLightGrid,cell*formAtlas.xyz,0.);
   return vec4((exp2(v.r*16.)-1.)/64.,v.g,v.b,(exp2(v.a*16.)-1.)/64.);
 }
+// A placement that is still forming casts only its share of the shadow.
+vec4 formFaded(vec4 v,float fade){
+  return vec4(v.r*fade,mix(vec2(1.),v.gb,fade),v.a*fade);
+}
 ${shadow?`
 // Ground receivers see the complete column in either direction along
 // the projection, clipped at ground height.
@@ -56,7 +60,7 @@ float formColumn(vec3 p){
   vec2 hit${i}=formInterval(pos${i},dir${i});
   if(sunDir.y>.00001)hit${i}.x=max(hit${i}.x,-p.y/sunDir.y);
   if(sunDir.y<-.00001)hit${i}.y=min(hit${i}.y,-p.y/sunDir.y);
-  if(hit${i}.y>hit${i}.x)optical+=formGrid(pos${i}+dir${i}*hit${i}.x,formMap${i}).x;
+  if(hit${i}.y>hit${i}.x)optical+=formGrid(pos${i}+dir${i}*hit${i}.x,formMap${i}).x*formFade.${'xyzw'[i]};
   `)}
   return optical;
 }
@@ -86,7 +90,7 @@ vec4 formLighting(vec3 p,float footprint,float eye,vec4 centreWater){
   vec2 hit${i}=formInterval(pos${i},dir${i});
   vec4 sky${i}=vec4(0.,1.,1.,0.);
   if(pos${i}.y<1.&&pos${i}.x>0.&&pos${i}.x<1.&&pos${i}.z>0.&&pos${i}.z<1.){
-    sky${i}=formGrid(pos${i},formMap${i});
+    sky${i}=formFaded(formGrid(pos${i},formMap${i}),formFade.${'xyzw'[i]});
     light.a+=sky${i}.a;
   }
   if(hit${i}.y>max(0.,hit${i}.x)){
@@ -115,7 +119,7 @@ vec4 formLighting(vec3 p,float footprint,float eye,vec4 centreWater){
       variation=min(1.,24.*abs(startMass-mass));
       light.r+=mass*end*${formExtinction}*formCentre${i}.w;
     }
-    if(end<hit${i}.y)farLight=formGrid(pos${i}+dir${i}*end,formMap${i});
+    if(end<hit${i}.y)farLight=formFaded(formGrid(pos${i}+dir${i}*end,formMap${i}),formFade.${'xyzw'[i]});
     // Exponentiating a filtered column underestimates transmission at
     // a grazing boundary. Limit this correction to varying densities
     // and partially transmitting columns. Preserve solid shadows.
@@ -178,12 +182,12 @@ export function formSegments(count,layered=false){
     vec3 localEye${i}=formLocal(origin-formCentre${i}.xyz,formTurn${i},formScale${i}.xyz)+.5;
     vec2 box${i}=formInterval(localEye${i},localRay${i});
     box${i}.x=max(0.,box${i}.x);
-    box${i}.y=min(limit,box${i}.y);
+    box${i}.y=formFade.${'xyzw'[i]}>0.?min(limit,box${i}.y):-1.;
     float metres${i}=1./max(.0000001,length(localRay${i}*formCells${i}.xyz));`)}
     // How deep the eye itself sits in a cloud, 0 outside.
     float within=0.;
     ${slots(count,i=>`if(box${i}.y>0.&&box${i}.x<=0.){
-      within=max(within,smoothstep(.45,.98,textureLod(formData${i},localEye${i},0.).r));
+      within=max(within,smoothstep(.45,.98,textureLod(formData${i},localEye${i},0.).r)*formFade.${'xyzw'[i]});
     }
     `)}
     float cursor=0.;

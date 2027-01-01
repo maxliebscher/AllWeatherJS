@@ -27,9 +27,10 @@ function plasma(){
 // The discharge path stays in world space. A ribbon and a broader, much
 // dimmer halo share every segment and the same depth-tested submission.
 // Only vertex radiance changes during a return, without a new draw call.
-export function createLightning({scene,seed=1,groundAt}={}){
+export function createLightning({scene,seed=1,groundAt,maxWidth=3.9}={}){
   if(!scene?.isObject3D)throw new TypeError('Supply a Three.js scene or group')
   if(!Number.isInteger(seed))throw new TypeError('The lightning seed must be an integer')
+  if(!(maxWidth>0&&Number.isFinite(maxWidth)))throw new RangeError('Expected a positive maxWidth in metres')
   if(groundAt!==undefined&&typeof groundAt!=='function')throw new TypeError('Expected groundAt(x, z)')
   const group=new Group(),geometry=new BufferGeometry(),map=plasma()
   const material=new MeshBasicMaterial({map,vertexColors:true,transparent:true,blending:AdditiveBlending,
@@ -90,7 +91,7 @@ export function createLightning({scene,seed=1,groundAt}={}){
     inverse.copy(scene.matrixWorld).invert()
     camera.getWorldPosition(eye)
     aim.set(sx,ground,sz).sub(eye)
-    const worldWidth=Math.min(3.9,Math.max(.64,aim.length()*.00212))
+    const worldWidth=Math.min(maxWidth,Math.max(.64,aim.length()*.00212))
     quads=0
     for(let i=0;i<segments.length;i++){
       const s=segments[i]

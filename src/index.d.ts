@@ -303,7 +303,16 @@ export interface WeatherSky {
   setCloudForms(forms: readonly CloudForm[]): void;
   /** Stage a replacement in small batches for the given unit sun or moon direction.
    * Returns false if superseded or disposed. The optional callback receives elapsed milliseconds per batch. */
-  prepareCloudForms(forms: readonly CloudForm[], direction: Point3, onSlice?: (ms: number) => void): Promise<boolean>;
+  prepareCloudForms(forms: readonly CloudForm[], direction: Point3, onSlice?: (ms: number) => void, options?: {
+    /** Keep the accumulated picture. For a change that nobody can see yet, such as a slot at weight 0. */
+    keepHistory?: boolean;
+    /** Volumes whose textures stay on the GPU while they are not placed. */
+    hold?: readonly CloudFormVolume[];
+  }): Promise<boolean>;
+  /** Optical depth of each placement from 0 to 1, in list order. Costs one uniform. Missing entries are 1. */
+  fadeCloudForms(weights: readonly number[]): void;
+  /** Share of the cloud target that a moving frame traces along each axis, 0.25 to 1. Null restores the default. */
+  setMotionScale(value?: number | null): void;
   /** Linear 2:1 equirectangular Radiance image of the last updated sky. */
   exportHDR(options?: { width?: 2048 | 4096 }): Promise<Uint8Array<ArrayBuffer>>;
   /** Build one shader variant ahead of its first use, off this thread where the browser can. */
@@ -412,6 +421,8 @@ export interface ThreeObjectOptions { scene: Object3D }
 export function createLightning(options: ThreeObjectOptions & {
   seed?: number;
   groundAt?: GroundAt;
+  /** Widest channel in metres, 3.9 by default. Raise it for a storm seen from many kilometres away. */
+  maxWidth?: number;
 }): {
   readonly group: Group;
   readonly visible: boolean;

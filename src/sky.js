@@ -153,9 +153,18 @@ export async function createWeatherSky({scene,renderer,camera,quality='medium',f
       if(!rig)throw new Error('Sky already disposed');
       rig.setCloudForms(next);
     },
-    async prepareCloudForms(next,direction,report){
+    async prepareCloudForms(next,direction,report,options){
       if(!rig)throw new Error('Sky already disposed');
-      return rig.prepareCloudForms(next,direction,report);
+      return rig.prepareCloudForms(next,direction,report,options);
+    },
+    fadeCloudForms(weights){
+      if(!rig)throw new Error('Sky already disposed');
+      rig.fadeCloudForms(weights);
+    },
+    setMotionScale(value=null){
+      if(!rig)throw new Error('Sky already disposed');
+      if(value!==null&&!(value>=.25&&value<=1))throw new RangeError('Expected a motion scale from 0.25 to 1 or null');
+      rig.setMotionScale(value);
     },
     async compile(options){
       if(!rig)throw new Error('Sky already disposed');
