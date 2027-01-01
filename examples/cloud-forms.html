@@ -48,6 +48,10 @@
     footer .moments{flex-wrap:wrap}
     label{gap:9px;font-size:13px}
     input[type=range]{width:clamp(84px,10vw,155px);margin:0;height:32px}
+    .links{display:flex;gap:4px}
+    .links a{justify-content:center;width:38px;height:38px;border-radius:10px;opacity:.85}
+    .links a:hover{opacity:1;background:#36536c}
+    .links svg{width:20px;height:20px;fill:none;stroke:currentColor;stroke-width:1.8;stroke-linecap:round;stroke-linejoin:round}
     time{font:13px ui-monospace,monospace}
     #travel{width:clamp(70px,8vw,125px)}
     output{position:fixed;left:50%;top:52%;transform:translate(-50%,-50%);background:#10273de6;
@@ -89,6 +93,7 @@
       .tools{justify-content:flex-start}
       .row,.tools{justify-content:center}
       #travel{width:64px}
+      #hint{bottom:156px;width:max-content}
     }
     @media(max-height:570px),(max-width:760px) and (orientation:landscape){
       header{padding-top:8px}
@@ -161,6 +166,10 @@
         <option disabled value="manual">Custom</option>
       </select>
       <label>Sun <input id="hour" type="range" min="5" max="19.5" step=".05" value="17.3"><time>17:18</time></label>
+    </div>
+    <div class="links">
+      <a href="../index.html" aria-label="Start page" title="Start page"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="m3 11 9-8 9 8M6 9v11h12V9M10 20v-6h4v6"/></svg></a>
+      <a href="https://github.com/maxliebscher/AllWeatherJS" target="_blank" rel="noopener" aria-label="Source code on GitHub" title="Source code on GitHub"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="m7 6-5 6 5 6m10-12 5 6-5 6M14 4l-4 16"/></svg></a>
     </div>
   </footer>
   <script type="module" src="./cloud-forms.js"></script>
