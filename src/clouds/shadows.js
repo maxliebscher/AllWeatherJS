@@ -1,7 +1,6 @@
 import * as T from 'three';
 import {volumeUniforms,cloudShape} from './density.js';
 import {createCloudPass} from './march.js';
-import {sunlightInAir} from './light.js';
 import {bakeRain} from './curtain.js';
 import {formField} from './form-field.js';
 
@@ -72,7 +71,7 @@ export function createCloudShadow(uniforms,{makePass,target:makeTarget}){
     {...uniforms,sunAcross:{value:across},sunVertical:{value:vertical},shadeTaps,shadeWidth},shadowFragment,'shadow');
   let frames=0,writes=0,cover=0,lastSnow=0,lastFront=0,lastSunset=0,lastTime=-1,previousNoise=null,previousWeather=null;
   return {
-    uniforms:shared,
+    uniforms:shared,describe:screen.describe,
     invalidate(){previousNoise=null},
     release(){target.dispose();previousNoise=null},
     draw(renderer,quality,forms=0,raised=forms>0){
@@ -84,15 +83,15 @@ export function createCloudShadow(uniforms,{makePass,target:makeTarget}){
       const warm=uniforms.sunset.value;
       const energy=weights.x*(1-night.value)*(1-.96*uniforms.rainfall.value)*(1-.65*snowfall.value)*
         (1-uniforms.haze.value)*(1-.61*T.MathUtils.smoothstep(cloud.value,.55,.95));
-      sunlightInAir(shared.cloudAir.value,warm,energy);
+      // Shafts use the same filtered incident beam as the bank above.
+      shared.cloudAir.value.copy(uniforms.cloudBeam.value).multiplyScalar(.8*energy);
       shared.cloudPath.value=0;
       if(uniforms.strata.value.w){
         const opening=uniforms.drySlot.value.z>0;
         const bank=uniforms.strata.value.z*T.MathUtils.smoothstep(cloud.value,.42,.71);
         const strength=opening?(.23+4.22*bank*bank)*(1-.967*warm*warm):.21;
         shared.cloudPath.value=.00089+.001*uniforms.haze.value;
-        shared.cloudAir.value.setRGB(1,.895-.215*warm,.53-.34*warm)
-          .multiplyScalar(strength*energy*Math.exp(-2.36*uniforms.midCover.value));
+        shared.cloudAir.value.multiplyScalar(2.8*strength*Math.exp(-2.36*uniforms.midCover.value));
       }
       if(uniforms.stormTiming?.value.y>0){
         const t=uniforms.stormTiming.value.x;

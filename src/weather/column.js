@@ -3,7 +3,7 @@ import {finish} from '../clouds/preparation.js';
 // GB are its derivatives. The fourth holds broad, connected rain cells.
 // All consumers use the same metre grid. No separate weather texture.
 export const cellPeriod = 52428.8;
-export const cloudBase = 307;
+export const cloudBase = 307, cloudDepth = 478, cloudTop = cloudBase + cloudDepth;
 export const shift = Object.freeze([.247,.685]);
 export const slope = Object.freeze([.48,-.41]);
 export const fieldOffset = Object.freeze([-152,-271,44]);

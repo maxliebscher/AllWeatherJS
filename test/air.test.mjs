@@ -1,8 +1,9 @@
 import {test} from 'node:test';
 import assert from 'node:assert/strict';
 import {airProfile,layerPath,transmission} from '../src/air.js';
-import {airSize,directTint,solarBeam,skyRadiance} from '../src/weather/solar-air.js';
+import {airSize,elevationSine,directTint,solarBeam,skyRadiance} from '../src/weather/solar-air.js';
 import {prepareSky,checkFields} from '../src/prepare.js';
+import {bakeAtmosphere} from '../src/weather/atmosphere.js';
 import {createWeather} from '../src/weather.js';
 
 test('vertical extinction agrees with numerical quadrature in both directions',()=>{
@@ -52,7 +53,7 @@ test('the planet blocks direct light below the tangent and attenuates grazing bl
 });
 
 test('the baked ground sky tracks a denser quadrature including twilight and both azimuth limits',async()=>{
-  const data=await prepareSky({worker:false});
+  const data=await prepareSky({worker:false}),tables=bakeAtmosphere();
   checkFields(data);
   assert.throws(()=>checkFields({...data,daylight:data.daylight.subarray(4)}));
   assert.throws(()=>checkFields({...data,noise:new Uint8Array()}));
@@ -61,9 +62,9 @@ test('the baked ground sky tracks a denser quadrature including twilight and bot
   for(const x of [0,2,7,10,17,28,view-1]){
     for(const y of [0,4,8,9,10,11,12,15,20,29,sun-1]){
       for(const z of [0,1,6,9,back-1]){
-        const v=(x/(view-1))**2,s=(y-below)/(sun-below-1),azimuth=1-2*(z/(back-1))**2;
+        const v=elevationSine(x/(view-1)),s=elevationSine((y-below)/(sun-below-1)),azimuth=1-2*(z/(back-1))**2;
         const at=4*(x+view*(y+sun*z));
-        const exact=skyRadiance(v,s*Math.abs(s),azimuth);
+        const exact=skyRadiance(v,s,azimuth,tables);
         for(let k=0;k<3;k++){
           const expected=Math.round(255*Math.cbrt(Math.min(1,exact[k]/range)));
           const delta=Math.abs(data.daylight[at+k]-expected);

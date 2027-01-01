@@ -172,10 +172,10 @@ During teardown, stop the animation loop, dispose the precipitation and sky cont
 
 ### Changes in 0.3.0
 
-- `createWeather({cloudscape})` places cloud streets, a low shelf, gaps in the deck and a moving shower in world space. A local shower drives `state.rain` at the observer while `state.front` retains the regional rate. See [cloud layers and showers](docs/weather.md#cloud-layers-and-showers). The original sky remains the default. The clock, seed, units and depth conventions are unchanged.
+- `createWeather({cloudscape})` places cloud streets, a low shelf, gaps in the deck and a moving shower in world space. A local shower drives `state.rain` at the observer while `state.front` retains the regional rate. See [cloud layers and showers](docs/weather.md#cloud-layers-and-showers). The ordinary two-layer layout remains the default. The clock, seed, units and depth conventions are unchanged.
 - In the demo, **Skies** switches the station keys to [Cumulus](https://maxliebscher.github.io/AllWeatherJS/?sky=drift), [Storm shelf](https://maxliebscher.github.io/AllWeatherJS/?sky=shelf), [Sunbreak](https://maxliebscher.github.io/AllWeatherJS/?sky=rays), [Amber rain](https://maxliebscher.github.io/AllWeatherJS/?sky=veil), [Twin bow](https://maxliebscher.github.io/AllWeatherJS/?sky=prism) and [Afterglow](https://maxliebscher.github.io/AllWeatherJS/?sky=embers). **Seasons** switches back. Both sets work in all three views.
 - The glass station leaves space around the dial. Snow builds up on the keys, frost spreads from the edges and icicles drip as the station warms up. Pause holds the current surface. Adjusting the weather while paused shows the new setting immediately.
-- Enable [multiple scattering](docs/sky.md#atmosphere-with-multiple-scattering) with `createWeatherSky({ renderer, scene, camera, atmosphere: true })`.
+- Enable [altitude-dependent scattering and aerial perspective](docs/sky.md#atmosphere-with-multiple-scattering) with `createWeatherSky({ renderer, scene, camera, atmosphere: true })`.
 - `airShafts` reads an additional scalar, `cloudPath`. Pass [`sky.shadowUniforms`](docs/sky.md#lighting-geometry) by reference. Existing shader entry points and render targets are unchanged.
 - The package root exports [`syncWorldSignals` and `createWeatherModule`](docs/weather.md#world-signals) for FeldenEngine. The package also declares its ES module entry in `main`.
 - `createDirectedStrikes` places single heavy strikes at chosen times and positions and reports their light to the host. `createStrikeTimeline` supplies the same data without Three.js. The standard storm front still runs on its own timeline. See the [guide](docs/directed-strikes.md).
@@ -203,7 +203,7 @@ During teardown, stop the animation loop, dispose the precipitation and sky cont
 
 Use the [native WebGPU example](docs/webgpu.md#render-the-sky) for a node-material scene. The live demo tries WebGPU first on a secure origin, with WebGL 2 and floating-point colour buffers as a fallback. You can also try [WebGL 2](https://maxliebscher.github.io/AllWeatherJS/?renderer=webgl) or a [smaller cloud target](https://maxliebscher.github.io/AllWeatherJS/?quality=low).
 
-The sky targets outdoor views near ground level and tracks one perspective camera at a time. It combines precomputed single scattering in clear air with an approximation of light inside clouds. Your application handles local geometry, surface shading and reflections of nearby objects. The [research notes](docs/research.md) explain the assumptions and limits.
+The sky targets outdoor views near ground level and tracks one perspective camera at a time. It combines precomputed single and multiple scattering in clear air with an approximation of light inside clouds. Set `turbidity` and `groundAlbedo` when [creating the sky](docs/sky.md#inputs-and-ownership). Your application handles local geometry, surface shading and reflections of nearby objects. The [research notes](docs/research.md) explain the assumptions and limits.
 
 ## Run the demo locally
 
@@ -217,6 +217,8 @@ npm run dev
 ```
 
 Open the address printed by Vite. Add `?preset=rain&time=16:37&paused` for a repeatable starting point. The demo starts paused and suppresses lightning pulses if your browser requests reduced motion. Sound starts after you enable it.
+
+Open `/examples/daylight.html` on that server to compare four sun elevations and three turbidities at the same exposure. Choose a view direction and clear or partly cloudy skies.
 
 Open `/examples/cloud-forms.html` on that server. **Fly 20 s** takes you from the foothills past a growing tower and through a gap towards a supercell. Press 1–5 to study individual forms, 6 to return to the landscape and 7 for the storm front. Add `?form=supercell&angle=side&model=neural` for the anvil under a low sun with the optional lighting model. The [cloud guide](docs/cloud-forms.md) covers staged loading, placement, lighting and linear HDR export.
 

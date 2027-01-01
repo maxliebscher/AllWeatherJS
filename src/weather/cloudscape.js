@@ -1,4 +1,7 @@
-import {fallTime} from './column.js';
+import {fallTime,cloudTop} from './column.js';
+
+export const middleLevel=scale=>1050*scale;
+export const iceLevel=scale=>Math.max(9500,1550*scale+1800*(scale-1));
 
 // Centres and inverse diameters are also passed to 32-bit shader uniforms.
 const metric=n=>Number.isFinite(n)&&Number.isFinite(Math.fround(n));
@@ -25,6 +28,11 @@ export function prepareCloudscape(spec,flow){
   if(!Number.isFinite(verticalScale)||verticalScale<1||verticalScale>5){
     throw new RangeError('Expected a cloudscape verticalScale from 1 to 5');
   }
+  const {middleHeight=middleLevel(verticalScale),cirrusHeight=iceLevel(verticalScale)}=spec;
+  if(!metric(middleHeight)||!metric(cirrusHeight)||middleHeight<=cloudTop*verticalScale||
+    cirrusHeight<=middleHeight||cirrusHeight>20000){
+    throw new RangeError('Expected the middle layer above the bank and cirrus above it up to 20000 m');
+  }
   const controls=[development,streets,shelf,cirrus,ripples,stratus,green];
   if(!Number.isFinite(bearing)||controls.some(v=>!Number.isFinite(v)||v<0||v>1)){
     throw new RangeError('Invalid cloudscape direction or layer weight');
@@ -32,7 +40,7 @@ export function prepareCloudscape(spec,flow){
   const theta=(bearing%360)*Math.PI/180;
   return Object.freeze({
     originX:flow.x,originZ:flow.z,axisX:Math.cos(theta),axisZ:Math.sin(theta),
-    spacing,verticalScale,development,streets,shelf,cirrus,ripples,stratus,green,
+    spacing,verticalScale,middleHeight,cirrusHeight,development,streets,shelf,cirrus,ripples,stratus,green,
     shower:ellipse(spec.shower),opening:ellipse(spec.opening)
   });
 }

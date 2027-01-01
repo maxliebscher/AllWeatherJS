@@ -1,3 +1,4 @@
+import { finish } from '../clouds/preparation.js'
 import GLSLDecoder from 'three/addons/transpiler/GLSLDecoder.js'
 import WGSLEncoder from 'three/addons/transpiler/WGSLEncoder.js'
 import Transpiler from 'three/addons/transpiler/Transpiler.js'
@@ -37,11 +38,35 @@ function passTextures(source, images) {
   return { code, signatures, values }
 }
 
-export function assembleSkyShader(source, pass) {
-  // Keep one translation per named pass. No live uniforms, device
-  // resources or material instances are shared between sky controllers.
-  const previous = compiled.get(pass)
-  if (previous?.source === source) return previous.program
+// A module worker normally owns the translation. A blocked worker or a
+// host without Worker must also be able to yield while decoding a shader.
+// Split only at complete top-level functions. Link the combined AST once
+// so varying, uniform and function references have their original scopes.
+function* translate(glsl) {
+  const compiler = new Transpiler(new GLSLDecoder(), new SkyEncoder())
+  let ast, depth = 0, start = 0
+  for (const match of glsl.matchAll(/[{}]/g)) {
+    depth += match[0] === '{' ? 1 : -1
+    if (depth || match.index - start < 1200) continue
+    const part = compiler.decoder.parse(glsl.slice(start, match.index + 1))
+    if (ast) ast.body.push(...part.body)
+    else ast = part
+    start = match.index + 1
+    yield
+  }
+  const tail = glsl.slice(start)
+  if (tail.trim()) {
+    const last = compiler.decoder.parse(tail)
+    if (ast) ast.body.push(...last.body)
+    else ast = last
+  }
+  yield
+  compiler.linker.process(ast)
+  yield
+  return compiler.encoder.emit(ast)
+}
+
+function* encode(source, pass) {
   const bindings = []
   // r185 decodes a single name per uniform declaration. Split grouped
   // declarations before decoding and remove the final WebGL output chunks.
@@ -59,7 +84,9 @@ export function assembleSkyShader(source, pass) {
   }
   const images = bindings.filter(b => b.type.startsWith('sampler'))
   const controls = bindings.filter(b => !b.type.startsWith('sampler'))
-  const encoded = new Transpiler(new GLSLDecoder(), new SkyEncoder()).parse(glsl)
+  yield
+  const encoded = yield* translate(glsl)
+  yield
   const header = encoded.match(/struct Varyings\s*\{[^}]*\};/)
   if (!header || !/\bfn\s+main\s*\(/.test(encoded)) {
     throw new Error('Unsupported Three.js WGSL encoder output for sky pass ' + pass)
@@ -93,7 +120,32 @@ export function assembleSkyShader(source, pass) {
     ...init, 'skyBody(' + values.join(', ') + ');', 'return skyResult;', '}',
     'var<private> skyResult: vec4f;', ...global, code
   ].join('\n')
-  const program = { wgsl, controls, images }
+  return { wgsl, controls, images }
+}
+
+// Only source and plain data cross the thread boundary. Each controller
+// retains its own material, uniforms and textures.
+export function* shaderRows(stages) {
+  const programs = []
+  for (const { source, pass } of stages) {
+    programs.push(yield* encode(source, pass))
+    yield
+  }
+  return programs
+}
+
+export function needsTranslation({ source, pass }) {
+  return compiled.get(pass)?.source !== source
+}
+
+export function rememberShaders(stages, programs) {
+  stages.forEach(({ source, pass }, i) => compiled.set(pass, { source, program: programs[i] }))
+}
+
+export function assembleSkyShader(source, pass) {
+  const previous = compiled.get(pass)
+  if (previous?.source === source) return previous.program
+  const program = finish(encode(source, pass))
   compiled.set(pass, { source, program })
   return program
 }

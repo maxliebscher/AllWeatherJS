@@ -8,13 +8,24 @@ The controller draws an opaque background at the far depth, with depth writes di
 import { createWeather, createWeatherSky, prepareSky } from 'allweatherjs'
 
 const weather = createWeather({ seed: 94 })
-const fields = await prepareSky()
+const fields = await prepareSky({ turbidity: 3, groundAlbedo: 0.20 })
 const sky = await createWeatherSky({
   renderer, camera, scene, fields, quality: 'medium'
 })
 ```
 
 Use a Three.js scene and a perspective camera in metres with +Y up. A WebGL renderer needs WebGL 2 and `EXT_color_buffer_float`. A WebGPU renderer needs a real WebGPU backend. See the [native renderer guide](webgpu.md) for node materials, camera changes and depth configuration.
+
+Set these options on `createWeatherSky`, `prepareSky` or `prepareAtmosphere` at creation time. Both paths include multiple scattering.
+
+| Option | Range | Default | Effect |
+|---|---|---|---|
+| `turbidity` | 1–10 | 3 | More aerosols scatter sunlight into the haze and attenuate the direct beam. Try 2 for clean air and 6 for a hazy day. |
+| `groundAlbedo` | 0–1 | 0.20 | Fraction of light reflected diffusely by the surrounding ground. Raise it for settled snow. |
+
+Both accept fractional values. A sky inherits the settings from the supplied atmosphere tables or, if absent, the sky fields. An override refreshes the daylight field while keeping the noise. Supplied atmosphere tables must match any explicit settings. When caching, save both numbers with the arrays. Older caches without these numbers trigger a new optical bake.
+
+In dry weather, changing `clouds` from zero to the `fair` preset changes the local cloud field and its shadows. The sky in unobstructed directions keeps the same spectrum, exposure and solar aureole. If a cloud bank extends beyond the view, `createWeather({ ambientCover: 0.36 })` sets its contribution to sky illumination independently of local clouds. This optional control uses the same 0–1 scale as `clouds` and defaults to open air. Overcast and precipitation gradually replace the regional lighting with the local deck.
 
 `prepareSky()` is optional. Calling it before the scene is ready lets the application overlap sky preparation with asset work. It returns a promise for the daylight and density byte arrays. The bake also prepares coverage and the noise mip chain. A module worker runs the kernels where available. If it fails, or with `prepareSky({worker:false})`, the calling thread runs short batches and yields between them. The atmosphere and shared cloud detail bakes use the same scheduler. Treat the results as immutable and keep the original buffers attached when sharing them. Each sky owns its textures.
 
@@ -64,7 +75,7 @@ Three half-float RGBA images hold the current trace and two alternating resolved
 
 ### Optional cloud layers
 
-Pass a [cloudscape](weather.md#cloud-layers-and-showers) to the weather controller. The sky reads it from the usual `sky.update(state)` call. The low cloud is a volume shared by the view, sunlight and shadow atlas. The middle layer and high fibres are thin, independently drifting shells at 1,050 m and 1,550 m by default. Set `cloudscape.verticalScale` to raise the field for a long view. Their colours and coverage are approximate. They are ordered by ray distance from either side. The upper sheet attenuates direct lighting globally. The low volume and individually placed forms cast detailed shadows.
+Pass a [cloudscape](weather.md#cloud-layers-and-showers) to the weather controller. The sky reads it from the usual `sky.update(state)` call. The low cloud is a volume shared by the view, sunlight and shadow atlas. The middle layer and high fibres are thin, independently drifting shells at 1,050 m and 9,500 m by default. Use `cloudscape.verticalScale` to raise the bank for a long view. Set `cloudscape.middleHeight` and `cloudscape.cirrusHeight` in metres for independent sheet heights. Sunset light follows a separate slant path to each layer. The Earth can shadow the low bank while the sheets are still sunlit. They are ordered by ray distance from either side. The upper sheet attenuates direct lighting globally. The low volume and individually placed forms cast detailed shadows.
 
 `sky.stats().layers` reports three layers for that layout and two for the original sky. The first use of either layout compiles its own trace and shadow shaders. The two share the render targets above. Changing layout clears the history so earlier clouds cannot bleed into a new scene. A shower uses the same shadow atlas for the distant rain path. Its rainbow follows the antisolar direction and fades with the visible droplet column.
 
@@ -112,7 +123,7 @@ lit += sunWindow(cameraPosition, ray, d, forward);
 
 ## Atmosphere with multiple scattering
 
-This option is off by default. It replaces the clear sky, the horizon band and the air in front of clouds with one model. Sky and distant terrain then match at noon, at dusk and from a height of several kilometres.
+The default sky uses a precomputed view from the ground. Enable `atmosphere` to integrate the same air model at camera height, including the air in front of clouds, and to expose aerial perspective to the host. This adds a camera volume pass.
 
 ```js
 const sky = await createWeatherSky({ renderer, scene, camera, atmosphere: true })
@@ -125,11 +136,11 @@ Object.assign(material.uniforms, sky.airUniforms)
 vec3 lit = awAerial(surface, gl_FragCoord.xy / resolution, -viewPosition.z);
 ```
 
-`awAerial` takes linear light, a screen position from the lower left and a depth along the view axis in metres. `vec4 awAir(vec2 screen, float depth)` returns the value itself: light scattered in since the camera as RGB in linear Rec. 709, and mean transmittance as alpha. The result is `surface * a + rgb`. Apply it first, then any local fog of your own. Use it instead of the clear part of `weatherAir`. Rain and fog are still separate: set `layers.y` to zero, subtract `.000015` from `layers.z`, then call `weatherAir` on the result. The volume reaches 120 km. Water and glass can read it at their own depth. Rays come from `projectionMatrixInverse` and `matrixWorld`, so call `sky.update` again after each sub-frame offset of the camera or projection when the result has to be exact. For a slow camera one update per frame can be enough: in one test with 16 exposures at 1080p the picture differed by at most 3 of 255 levels and took 28 instead of 180 ms. With node materials, use `createAirPerspective` from [`allweatherjs/air-gpu`](webgpu.md).
+`awAerial` takes linear light, a screen position from the lower left and a depth along the view axis in metres. `vec4 awAir(vec2 screen, float depth)` returns the value itself: light scattered in since the camera as RGB in linear Rec. 709, and mean transmittance as alpha. The result is `surface * a + rgb`. Apply it first, then any local fog of your own. Use it instead of the clear part of `weatherAir`. Rain and fog are still separate: set `layers.y` to zero, subtract `.000015` from `layers.z`, then call `weatherAir` on the result. The volume reaches 120 km. Water and glass can read it at their own depth. Rays come from `projectionMatrixInverse` and `matrixWorld`, so call `sky.update` again after each sub-frame offset of the camera or projection when the result has to be exact. With node materials, use `createAirPerspective` from [`allweatherjs/air-gpu`](webgpu.md).
 
-Two static tables take 0.3 to 0.7 s to build, in a worker where available. To build them ahead of time, pass the result of `prepareAtmosphere()` as `atmosphere`. At 1920 × 1080 and high quality the option added 0.2 to 1.2 ms per fresh frame on an RTX 3080 Laptop GPU.
+To prepare the two static tables in advance, pass the result of `prepareAtmosphere({ turbidity, groundAlbedo })` as `atmosphere`.
 
-`state.horizon` and the host's lights do not follow the new model. Below a closed deck the sky still uses `state.horizon`. One exposure, a function of solar elevation, scales the air. The sky stays a background, so clouds below the camera do not appear in front of terrain. Hills cast no shadow into the air, so a sun behind a ridge still brightens the air in front of it.
+Clouds and clear air share one exposure based on solar elevation. The host still controls tone mapping and scene lights. Weather uses the default summer tint for `state.tint`. Under a closed deck the sky uses `state.horizon`. The sky stays a background, so clouds below the camera do not appear in front of terrain. Hills cast no shadow into the air, so a sun behind a ridge still brightens the air in front of it.
 
 ## Reflections
 

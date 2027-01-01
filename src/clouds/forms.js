@@ -152,6 +152,9 @@ export function createFormSet(uniforms,initial,renderer){
     if(!point(direction))throw new TypeError('Expected a finite light direction');
     const sun=new Vector3().copy(direction);
     if(Math.abs(sun.lengthSq()-1)>.001)throw new RangeError('Expected a unit light direction');
+    return stage(next,sun,report);
+  }
+  async function stage(next,sun,report){
     const ticket=++revision,current=()=>ticket===revision;
     const support=new Map();
     if(next.length){
@@ -184,6 +187,9 @@ export function createFormSet(uniforms,initial,renderer){
     get writes(){return lights?.writes??0},
     finish(){return lights?.advance(uniforms.sunDir.value,true)},
     prepare,
+    // At creation the weather direction is unknown. Slice the distance,
+    // support, density and vertical light grids before the first update.
+    initialize:()=>stage(initial),
     replace(forms){replace(placements(forms))},
     sync(flow){
       if(pending){

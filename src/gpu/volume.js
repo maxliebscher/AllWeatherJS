@@ -1,4 +1,4 @@
-import { finish } from '../clouds/preparation.js'
+import { finish, inSlices } from '../clouds/preparation.js'
 
 const cached = new WeakMap()
 
@@ -6,6 +6,13 @@ const cached = new WeakMap()
 // fresh levels for mutable bytes with volumeLevels().
 export function rememberLevels(levels) {
   cached.set(levels[0].data, levels)
+}
+
+export async function ensureLevels(data, width) {
+  if (!cached.has(data)) {
+    const levels = await inSlices(levelRows({ data, width, height: width, depth: width }))
+    rememberLevels(levels)
+  }
 }
 
 // The r185 automatic mipmap pass uses 2D render attachments. The static

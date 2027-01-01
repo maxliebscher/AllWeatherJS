@@ -25,6 +25,10 @@ interface CloudscapeLayers {
   spacing: number;
   /** Raise and deepen the cloud field for a long view. 1 (default) to 5. */
   verticalScale?: number;
+  /** Height of the rippled cloud sheet in metres, above the main bank. */
+  middleHeight?: number;
+  /** Height of the ice sheet in metres, above the middle sheet. */
+  cirrusHeight?: number;
   development: number;
   streets: number;
   shelf: number;
@@ -51,6 +55,8 @@ export interface Cloudscape extends CloudscapeLayers {
 }
 export interface WeatherOptions {
   preset?: WeatherPreset | WeatherControls;
+  /** Regional cloud control for sky illumination, independent of local cloud density. */
+  ambientCover?: number;
   hour?: number;
   day?: number;
   latitude?: number;
@@ -126,6 +132,7 @@ export interface StormFront {
 }
 
 export interface WeatherState extends WeatherProfile {
+  ambientCover?: number;
   time: number;
   hour: number;
   day: number;
@@ -186,16 +193,22 @@ export function writeStormUniforms(passage: StormFrontSample | null, axis: Vecto
 export const stormFieldGLSL: string;
 export const stormBendGLSL: string;
 
-export interface SkyFields {
+export interface SkyOptics {
+  /** Clear-air turbidity from 1 to 10. Defaults to 3, a clear temperate day. */
+  turbidity?: number;
+  /** Diffuse ground reflectance from 0 to 1. Defaults to 0.2. */
+  groundAlbedo?: number;
+}
+export interface SkyFields extends SkyOptics {
   daylight: Uint8Array;
   noise: Uint8Array;
 }
-export interface AtmosphereTables {
+export interface AtmosphereTables extends SkyOptics {
   beam: Float32Array;
   bounce: Float32Array;
 }
-export function prepareSky(options?: { worker?: boolean }): Promise<SkyFields>;
-export function prepareAtmosphere(options?: { worker?: boolean }): Promise<AtmosphereTables>;
+export function prepareSky(options?: SkyOptics & { worker?: boolean }): Promise<SkyFields & Required<SkyOptics>>;
+export function prepareAtmosphere(options?: SkyOptics & { worker?: boolean }): Promise<AtmosphereTables & Required<SkyOptics>>;
 
 export const cloudFormKinds: readonly ['congestus', 'supercell', 'lenticular', 'kelvin-helmholtz', 'mammatus'];
 export type CloudFormKind = typeof cloudFormKinds[number];
@@ -250,7 +263,7 @@ export interface CloudShadowUniforms {
   cloudAir: { value: Color };
   cloudPath: { value: number };
 }
-export interface WeatherSkyOptions {
+export interface WeatherSkyOptions extends SkyOptics {
   scene: Scene;
   renderer: WebGLRenderer | WebGPURenderer;
   camera: PerspectiveCamera;

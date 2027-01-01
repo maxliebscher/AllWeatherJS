@@ -1,4 +1,4 @@
 import {atmosphereRows} from '../weather/atmosphere.js';
 import {postBake} from './preparation.js';
 
-postBake(atmosphereRows(),tables=>[tables.beam.buffer,tables.bounce.buffer]);
+self.onmessage=({data})=>postBake(atmosphereRows(data),tables=>[tables.beam.buffer,tables.bounce.buffer]);

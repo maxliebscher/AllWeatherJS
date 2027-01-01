@@ -2,7 +2,7 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import * as T from 'three';
 import {makeCloudTrace,createCloudPass,isCalm} from '../src/clouds/march.js';
-import {assembleSkyShader} from '../src/gpu/assemble.js';
+import {assembleSkyShader,needsTranslation,shaderRows} from '../src/gpu/assemble.js';
 
 const uniforms=()=>({
   charge:{value:0},discharge:{value:new T.Vector4(0,0,0,0)},bow:{value:0},mode:{value:0},
@@ -104,4 +104,67 @@ test('an ordinary sky keeps equal steps, whole-ray jitter and its own light',()=
     assert.ok(/stratum/.test(raised)&&!/float stepSize=span/.test(raised));
     assert.ok(makeCloudTrace({layered,atmosphere,forms:1})===makeCloudTrace({layered,atmosphere,forms:1,raised:true}));
   }
+});
+
+test('module workers transfer optical profiles and translate once, with a sliced fallback',async t=>{
+  // Exercise the real message handlers without spawning any threads.
+  const globals=['self','Worker'].map(key=>[key,Object.getOwnPropertyDescriptor(globalThis,key)]);
+  t.after(()=>{
+    for(const [key,descriptor] of globals){
+      if(descriptor)Object.defineProperty(globalThis,key,descriptor);
+      else delete globalThis[key];
+    }
+  });
+  const {createSkyBackend}=await import('../src/gpu/index.js');
+  const {prepareAtmosphere}=await import('../src/prepare.js');
+  const {daylightAt}=await import('../src/weather/solar-air.js');
+  const messages=[];
+  let terminated=0,blocked=false;
+  globalThis.Worker=class {
+    constructor(url,{type}){
+      this.url=url;
+      messages.push([url.pathname,type]);
+    }
+    async postMessage(data){
+      if(blocked){this.onerror({message:'blocked'});return}
+      const worker=globalThis.self={name:'air',postMessage:(result,transfer)=>{
+        messages.at(-1).push(transfer.length);
+        this.onmessage({data:structuredClone(result,{transfer})});
+      }};
+      try{
+        await import(this.url.href+'?staging');
+        worker.onmessage({data:structuredClone(data)});
+      }catch(error){this.onerror(error)}
+    }
+    terminate(){terminated++}
+  };
+  const profile={turbidity:3.75,groundAlbedo:.4};
+  const tables=await prepareAtmosphere(profile);
+  assert.ok(tables.turbidity===3.75&&tables.groundAlbedo===.4&&tables.beam[0]>0);
+  assert.ok(messages[0][0].endsWith('atmosphere-worker.js')&&messages[0][2]===2);
+  const air=await new Promise((resolve,reject)=>{
+    const worker=new Worker(new URL('../src/clouds/bake-worker.js',import.meta.url),{type:'module'});
+    worker.onmessage=e=>{worker.terminate();resolve(e.data)};
+    worker.onerror=reject;
+    worker.postMessage({...profile,withCoverage:false});
+  });
+  assert.ok(air.groundAlbedo===.4&&air.turbidity===3.75&&messages[1][2]===1);
+  assert.ok(daylightAt(air.daylight,.4,.7,0).every(v=>v>0));
+  const backend=await createSkyBackend({backend:{isWebGPUBackend:true,device:{limits:{maxTextureDimension2D:4096}}}});
+  const pass='stagedWorker',source=makeCloudTrace({layered:true,forms:1,atmosphere:true});
+  const stages=[{pass,source}];
+  await backend.prepare(stages);
+  await backend.prepare(stages);
+  assert.ok(messages.length===3&&messages[2][0].endsWith('assemble-worker.js')&&messages[2][2]===0);
+  assert.ok(!needsTranslation(stages[0])&&messages.every(m=>m[1]==='module'));
+  const {wgsl}=assembleSkyShader(source,pass);
+  const rows=shaderRows(stages);
+  let emitted=rows.next(),steps=0;
+  while(!emitted.done){steps++;emitted=rows.next()}
+  assert.ok(steps>10&&emitted.value[0].wgsl===wgsl&&wgsl.includes('input_groundAlbedo'));
+  blocked=true;
+  const changed={pass,source:makeCloudTrace({calm:true})};
+  await backend.prepare([changed]);
+  assert.ok(terminated===4&&!needsTranslation(changed)&&needsTranslation(stages[0]));
+  assert.ok(assembleSkyShader(changed.source,pass).images.some(input=>input.name==='daylightAir'));
 });

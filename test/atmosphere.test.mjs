@@ -73,3 +73,21 @@ test('the layered sky keeps both atmosphere modes within their original sampler 
 test('the metering allocates neither closures nor arrays per call', () => {
   assert.doesNotMatch(airExposure.toString(), /=>|\[0,0,0\]/)
 })
+
+test('live sky and HDR export apply the same directional response in GLSL and WGSL', () => {
+  for (const atmosphere of [false, true]) for (const panorama of [false, true]) {
+    const source = makeCloudTrace({ atmosphere, panorama })
+    const pass = (panorama ? 'panorama' : 'trace') + (atmosphere ? 'Air' : '')
+    const { wgsl, controls } = assembleSkyShader(source, pass)
+    for (const shader of [source, wgsl]) {
+      const code = shader.replace(/\/\/.*/g, '')
+      // One definition and one unconditional call after the base integral.
+      assert.ok(code.match(/\bdirectionalSky\s*\(/g)?.length === 2, pass)
+      const body = code.match(/(?:vec3|fn) directionalSky\([^{}]+\{([\s\S]*?)\n\}/)?.[1]
+      assert.ok(body && !/\bcloud\b|bankScreen\.w/.test(body), pass)
+      assert.ok(body.includes('airColumn') && body.includes('aerosolReturn') && body.includes('aureole'), pass)
+      assert.ok(/^\s*col\s*=\s*directionalSky\(/m.test(code), pass)
+    }
+    assert.ok(controls.some(c => c.name === 'aerosolReturn' && c.type === 'vec3'), pass)
+  }
+})

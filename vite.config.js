@@ -4,7 +4,7 @@ export default defineConfig({
   worker:{format:'es'},
   build:{
     rolldownOptions:{
-      input:['index.html','examples/tornado.html','examples/directed-strikes.html','examples/cloud-forms.html']
+      input:['index.html','examples/tornado.html','examples/directed-strikes.html','examples/cloud-forms.html','examples/daylight.html']
     }
   },
   optimizeDeps:{

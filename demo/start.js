@@ -2,20 +2,21 @@ import {presets} from '../src/weather.js';
 import {skies} from './skies.js';
 
 // Each plate fixes the solar calendar, cloud field and initial camera.
+// ambientCover holds the surrounding sky fixed when local clouds change.
 // The same setting remains active across all three camera distances.
 export const moments={
   summer:{season:0,day:205,hour:15+52/60,north:78,seed:2885,pitch:.23,yaw:.09,
-    preset:'fair',weather:{clouds:.36,speed:1.4,fog:.01}},
-  autumn:{season:2,day:276,hour:17+7/60,north:60,seed:2026,channel:1950,pitch:.047,yaw:.24,adjust:.41,
-    preset:'fair',weather:{clouds:.42,speed:7.6},leafWater:.57,wetness:.28},
-  winter:{season:3,day:355,hour:16+36/60,north:92,seed:2885,pitch:.028,yaw:.29,adjust:.05,
+    preset:'fair',ambientCover:.36,weather:{clouds:.36,speed:1.4,fog:.01}},
+  autumn:{season:2,day:276,hour:17+28/60,north:58.5,seed:2026,channel:1950,pitch:.047,yaw:.24,adjust:.41,
+    preset:'fair',ambientCover:.42,weather:{clouds:.42,speed:7.6},leafWater:.57,wetness:.28},
+  winter:{season:3,day:355,hour:16+28/60,north:92,seed:2885,pitch:.028,yaw:.29,adjust:.05,
     preset:'snow',weather:{clouds:.42,snow:.61,fog:.02,speed:1.2},snowCover:.94},
   spring:{season:1,day:107,hour:7+11/60,north:-96,seed:929,pitch:.1,yaw:.17,adjust:-.12,
-    preset:'fair',weather:{clouds:.27,speed:2.4,fog:.095},leafWater:.73,wetness:.29},
+    preset:'fair',ambientCover:.27,weather:{clouds:.27,speed:2.4,fog:.095},leafWater:.73,wetness:.29},
   after:{season:0,day:225,hour:17+4/60,north:255,seed:2885,pitch:.164,yaw:.24,adjust:.11,
-    preset:'fair',weather:{clouds:.52,speed:3.6,fog:.104},leafWater:1,wetness:.94},
+    preset:'fair',ambientCover:.52,weather:{clouds:.52,speed:3.6,fog:.104},leafWater:1,wetness:.94},
   blue:{season:0,day:270,hour:19+37/60,north:-129,seed:929,pitch:.082,yaw:.24,adjust:.18,
-    preset:'fair',weather:{clouds:.17,speed:1.2,fog:.198},leafWater:.43,wetness:.39}
+    preset:'fair',ambientCover:.17,weather:{clouds:.17,speed:1.2,fog:.198},leafWater:.43,wetness:.39}
 };
 
 export function initialScene(search){
