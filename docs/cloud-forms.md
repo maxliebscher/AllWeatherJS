@@ -27,6 +27,8 @@ On a touchscreen one finger steers and a second one changes the speed. The aircr
 
 [The flight model](../examples/free-flight.js) is plain JavaScript without a renderer: the pilot, the world plan, the light moods and the order of the strikes. [The scene](../examples/flight-scene.js) connects it to the sky. Only four placements fit in the shader, so the plan changes them while nobody can see it: behind the camera, or while the eye is deep inside a cloud. A distant one dissolves over seven seconds. In **Auto** the traced resolution follows the measured frame time in steps of at most 4 %.
 
+The lakes look up the finished sky of the same frame along the mirrored view, through `sky.reflection`. Clouds outside the picture are missing from the mirror and give way to the colour of the horizon.
+
 Four controls support this in your own host:
 
 - `sky.prepareCloudForms(entries, direction, onSlice, { keepHistory, hold })` keeps the accumulated picture through the change and keeps the textures of the volumes in `hold`.

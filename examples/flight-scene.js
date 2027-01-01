@@ -17,7 +17,7 @@ function gapTo({volume,position,size,bearing},p){
 }
 
 // Metres. Hollows of the valley below this height hold lakes.
-const lakeLevel=24;
+const lakeLevel=125;
 
 // Extra depth in the folds close to the eye.
 const relief=1.8;

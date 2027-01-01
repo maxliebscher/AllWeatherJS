@@ -146,7 +146,7 @@ async function receiver(sky,native,terrain,flash,matte){
     const level=uniform(0).onRenderUpdate(()=>lake.value),lens=uniform(mirror.value);
     material.positionNode=vec3(positionGeometry.x,positionGeometry.y.max(level),positionGeometry.z);
     const view=positionWorld.sub(cameraPosition).normalize(),spot=positionWorld.xz;
-    const ripple=texture(map,spot.div(930)).rg.add(texture(map,spot.yx.div(vec2(-370,370))).rg).sub(1.41).mul(.035);
+    const swell=texture(map,spot.div(930)).rg.add(texture(map,spot.yx.div(vec2(-370,370))).rg).sub(1.41),ripple=swell.mul(.035);
     let mirrored=vec3(0);
     for(const [lift,weight] of taps){
       const clip=lens.mul(vec4(view.x.add(ripple.x),view.y.negate().max(0).add(lift).add(ripple.y.abs()),view.z,0));
@@ -156,7 +156,8 @@ async function receiver(sky,native,terrain,flash,matte){
     }
     const fresnel=view.y.negate().max(0).add(.03).oneMinus().clamp(0,1).pow(5).mul(.98).add(.02);
     const water=mix(light.mul(vec3(.012,.026,.03)),mirrored,fresnel);
-    const shore=smoothstep(level.sub(3),level,positionGeometry.y).oneMinus();
+    // Uneven ground breaks the straight edges of the coarse mesh.
+    const shore=smoothstep(level.sub(3),level,positionGeometry.y.add(swell.x.mul(16))).oneMinus();
     const land=air(mix(texture(map).rgb.mul(attribute('color','vec3')).mul(light),water,shore));
     const above=uniform(0).onRenderUpdate(()=>{
       cloud.value=sky.reflection.skyTexture.value;
@@ -180,7 +181,7 @@ async function receiver(sky,native,terrain,flash,matte){
   }else{
     const lakeSurface=/*glsl*/`
       vec3 view=normalize(groundPoint-cameraPosition),mirrored=vec3(0.);
-      vec2 ripple=.035*(texture2D(map,groundPoint.xz/930.).rg+texture2D(map,groundPoint.zx/vec2(-370.,370.)).rg-1.41);
+      vec2 swell=texture2D(map,groundPoint.xz/930.).rg+texture2D(map,groundPoint.zx/vec2(-370.,370.)).rg-1.41,ripple=.035*swell;
       ${taps.map(([lift,weight])=>`{
         vec4 clip=mirror*vec4(view.x+ripple.x,max(0.,-view.y)+${lift}+abs(ripple.y),view.z,0.);
         vec2 at=.5+.5*clip.xy/max(.001,clip.w),edge=min(at,1.-at);
@@ -189,7 +190,7 @@ async function receiver(sky,native,terrain,flash,matte){
       }`).join('')}
       float fresnel=.02+.98*pow(clamp(.97-max(0.,-view.y),0.,1.),5.);
       vec3 water=mix(lit*vec3(.012,.026,.03),mirrored,fresnel);
-      diffuseColor.rgb=mix(water,diffuseColor.rgb,smoothstep(lake-3.,lake,bed));`;
+      diffuseColor.rgb=mix(water,diffuseColor.rgb,smoothstep(lake-3.,lake,bed+16.*swell.x));`;
     material=new T.MeshBasicMaterial({vertexColors:true,map});
     material.onBeforeCompile=shader=>{
       Object.assign(shader.uniforms,sky.shadowUniforms,sky.airUniforms,{beam:{value:beam},fill:{value:fill},sun:{value:sun},
