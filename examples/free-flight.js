@@ -9,17 +9,17 @@ const turnTo=(from,to)=>Math.atan2(Math.sin(to-from),Math.cos(to-from));
 // Metres, Y up. The soft border begins at edge.
 export const world={
   centre:{x:0,z:-7000},edge:17500,margin:3500,ceiling:13600,floor:75,
-  start:{x:850,y:2350,z:4750,yaw:.05,pitch:.05,roll:0,speed:250}
+  start:{x:3640,y:2560,z:3905,yaw:.95,pitch:.05,roll:0,speed:280}
 };
 const box=(x,y,z)=>({x,y,z});
 // Seven places for five forms. The thunderstorm stays. Three of the others
 // are placed at any time, and the director below changes them out of sight.
 export const sites=[
-  {name:'storm',kind:'supercell',position:box(-5000,5410,-18000),size:box(19000,10000,11000),bearing:12,density:1,always:true},
+  {name:'storm',kind:'supercell',position:box(-5000,5410,-18000),size:box(19000,10000,11000),bearing:12,density:1,edge:.1,always:true},
   {name:'tower',kind:'congestus',position:box(1300,2710,2700),size:box(4600,4150,3800),bearing:-3,density:2.36},
-  {name:'waves',kind:'kelvin-helmholtz',position:box(5400,3900,-5400),size:box(8200,2080,2300),bearing:14,density:1.2},
-  {name:'pouches',kind:'mammatus',position:box(1500,6560,-16700),size:box(11900,2730,9300),bearing:12,density:1},
-  {name:'lens',kind:'lenticular',position:box(-7600,5000,-5200),size:box(6700,2230,4700),bearing:-24,density:1},
+  {name:'waves',kind:'kelvin-helmholtz',position:box(5400,3900,-5400),size:box(8200,2080,2300),bearing:14,density:1.2,edge:.07},
+  {name:'pouches',kind:'mammatus',position:box(1500,6560,-16700),size:box(11900,2730,9300),bearing:12,density:1,edge:.13},
+  {name:'lens',kind:'lenticular',position:box(-7600,5000,-5200),size:box(6700,2230,4700),bearing:-24,density:1,edge:.05},
   {name:'shoulder',kind:'congestus',position:box(-5200,2150,2100),size:box(3900,3000,3200),bearing:68,density:1.9},
   {name:'crown',kind:'congestus',position:box(9300,2800,-12600),size:box(4700,4300,3900),bearing:150,density:2.36}
 ];
@@ -175,7 +175,7 @@ export const formWeight=fade=>fade<=0?0:fade>=1?1:Math.expm1(6.5*fade)/Math.expm
 
 // Hour, direction of north in degrees and share of the storm.
 export const flightLights={
-  sunrise:{hour:5.03,north:-62,storm:0},
+  sunrise:{hour:5.2,north:-5,storm:0},
   midday:{hour:12.4,north:10,storm:0},
   afternoon:{hour:16.55,north:10,storm:0},
   dusk:{hour:18.95,north:-8,storm:0},

@@ -239,6 +239,8 @@ export interface CloudForm {
   density?: number;
   /** Fraction of horizontal advection, from 0 to 1. Defaults to 1. */
   drift?: number;
+  /** Frayed margin at the sides of the box, as a share of its width. 0 to 0.25, defaults to 0. */
+  edge?: number;
 }
 export interface SkyStats {
   cloudTarget: readonly [number, number];
@@ -310,7 +312,9 @@ export interface WeatherSky {
     hold?: readonly CloudFormVolume[];
   }): Promise<boolean>;
   /** Optical depth of each placement from 0 to 1, in list order. Costs one uniform. Missing entries are 1. */
-  fadeCloudForms(weights: readonly number[]): void;
+  fadeCloudForms(weights: readonly number[], detail?: number): void;
+  /** Smooths the grain of moving frames, 0 to 1. For an eye inside a cloud. */
+  setMotionFilter(value?: number): void;
   /** Share of the cloud target that a moving frame traces along each axis, 0.25 to 1. Null restores the default. */
   setMotionScale(value?: number | null): void;
   /** Linear 2:1 equirectangular Radiance image of the last updated sky. */

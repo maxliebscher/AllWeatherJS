@@ -179,8 +179,9 @@ export async function createVolumeSky(scene,camera,renderer,shared,fields,backen
       if(keepHistory)shadow.invalidate();else invalidate();
       return true;
     },
-    fadeCloudForms(weights){forms.fade(weights)},
+    fadeCloudForms(weights,detail){forms.fade(weights,detail)},
     setMotionScale(value){history.scale=value},
+    setMotionFilter(value){history.resolve.soft.value=value},
     // The target and the output state belong to the key of a program.
     async compile({layered=false,forms:count=0,storms=false,raised=false}={}){
       if(!Number.isInteger(count)||count<0||count>4)throw new RangeError('Expected 0 to 4 cloud forms');

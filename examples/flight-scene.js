@@ -7,14 +7,17 @@ import {world,sites,polarHeight,createPilot,createDirector,createLight,formWeigh
 
 const {smoothstep,clamp,lerp}=T.MathUtils;
 
-// Share of saturated cloud at a point, as the trace sees it from the eye.
-function depthIn({volume,position,size,bearing},p){
+// Metres to the surface of a form, negative inside, as the trace sees it.
+function gapTo({volume,position,size,bearing},p){
   const a=bearing*Math.PI/180,c=Math.cos(a),s=Math.sin(a),x=p.x-position.x,z=p.z-position.z;
   const u=(x*c+z*s)/size.x+.5,v=(p.y-position.y)/size.y+.5,w=(z*c-x*s)/size.z+.5;
-  if(u<=0||u>=1||v<=0||v>=1||w<=0||w>=1)return 0;
-  const {width,height,depth,data}=volume;
-  return smoothstep(data[Math.floor(u*width)+width*(Math.floor(v*height)+height*Math.floor(w*depth))]/255,.45,.98);
+  if(u<=0||u>=1||v<=0||v>=1||w<=0||w>=1)return 1e4;
+  const {width,height,depth,distance}=volume,at=(t,n)=>Math.min(n/2-1,Math.floor(t*n/2));
+  return (distance[at(u,width)+width/2*(at(v,height)+height/2*at(w,depth))]-110)*.25*size.x/width;
 }
+
+// Extra depth in the folds close to the eye.
+const relief=1.8;
 
 export function createFlight({camera,sky,weather,ground,matte,flash,scene,renderer,native,loadForm,fieldScale,view,hide}){
   const positions=ground.mesh.geometry.attributes.position.array,valley=polarHeight(positions);
@@ -26,7 +29,7 @@ export function createFlight({camera,sky,weather,ground,matte,flash,scene,render
   let active=false,ticket=0,clock=0,storm=0,inside=0,bolt=null,halfAngle=1,compiled=null,swaps=0;
   // A film can place the eye, the light and the discharge itself.
   let direct=null;
-  const place=site=>({volume:volumes.get(site.kind),position:site.position,size:site.size,bearing:site.bearing,density:site.density,drift:0});
+  const place=site=>({volume:volumes.get(site.kind),position:site.position,size:site.size,bearing:site.bearing,density:site.density,drift:0,edge:site.edge??0});
   const weights=()=>director.slots.map(slot=>formWeight(slot.fade));
 
   async function prepare(moment,report){
@@ -51,8 +54,8 @@ export function createFlight({camera,sky,weather,ground,matte,flash,scene,render
   }
   // All four places at once, for a new start.
   function rebuild(report){
-    sky.fadeCloudForms(weights());
-    return sky.prepareCloudForms(director.slots.map(slot=>place(slot.site)),sun,report,{hold:[...volumes.values()]});
+    sky.fadeCloudForms(weights(),relief);
+    return sky.prepareCloudForms(director.slots.map(slot=>place(slot.site)),direct?weather.state.sun:sun,report,{hold:[...volumes.values()]});
   }
   function leave(){
     ticket++;
@@ -60,7 +63,7 @@ export function createFlight({camera,sky,weather,ground,matte,flash,scene,render
     active=false;direct=null;
     Object.assign(input,{turn:0,climb:0,throttle:0,boost:false});
     weather.state.strike=null;weather.state.charge=0;
-    sky.fadeCloudForms([]);sky.setMotionScale(null);
+    sky.fadeCloudForms([]);sky.setMotionScale(null);sky.setMotionFilter(0);
     if(bolt)bolt.group.visible=false;
     camera.up.set(0,1,0);
   }
@@ -81,7 +84,7 @@ export function createFlight({camera,sky,weather,ground,matte,flash,scene,render
     }
     storm+=dt;
     const {event,index,lap,age}=direct?.strike?{...direct.strike,event:stormEvents[direct.strike.index]}:stormAt(storm);
-    const centre=sites[0].position;
+    const centre=director.slots[0].site.position;
     strokeAt(age,event.strength*on,index,stroke);
     const source=stroke.source??={};
     source.x=centre.x+event.x;source.z=centre.z+event.z;source.y=event.y;source.spread=event.spread;
@@ -125,14 +128,19 @@ export function createFlight({camera,sky,weather,ground,matte,flash,scene,render
     camera.lookAt(look.copy(camera.position).add(forward));
     camera.rotateZ(roll);camera.updateMatrixWorld();
 
-    let deep=0;
-    for(const {site,fade} of director.slots)deep=Math.max(deep,fade*depthIn(place(site),eye));
+    let deep=0,close=0;
+    for(const {site,fade} of director.slots){
+      const gap=gapTo(place(site),eye);
+      deep=Math.max(deep,fade*smoothstep(-gap,20,150));
+      close=Math.max(close,fade*smoothstep(-gap,-210,0));
+    }
     inside+=(deep-inside)*(1-Math.exp(-dt/.25));
     if(!direct?.slots){
       const swap=director.update(dt,eye,forward,{halfAngle,inside});
       if(swap)change(swap);
     }
-    sky.fadeCloudForms(direct?.weights??weights());
+    sky.fadeCloudForms(direct?.weights??weights(),relief);
+    sky.setMotionFilter(close);
     strike(dt);
 
     ground.mesh.position.set(world.centre.x,0,world.centre.z);

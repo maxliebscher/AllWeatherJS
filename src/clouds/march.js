@@ -28,7 +28,7 @@ export const terrainMatte=Symbol('terrainMatte');
 // Shared by the trace and both receivers. The near reference is 1/16
 // of the clear distance, close to the visible wall at the field scale.
 export const terrainProfile=Object.freeze({
-  near:750,clear:12000,inner:24500,outer:25000,
+  near:750,clear:12000,inner:20500,outer:25000,
   ridgeStart:24000,ridgeEnd:46000,fadeStart:3500,fadeEnd:11200
 });
 const {near,clear,inner,outer,ridgeStart,ridgeEnd,fadeStart,fadeEnd}=terrainProfile;
@@ -58,15 +58,19 @@ const terrainSky=/*glsl*/`
 // a common near plane for this footprint so the receiver can invert it.
 const terrainBackground=/*glsl*/`
   float depth=distanceSum+trans*${clear}.*layerScale;
+  // The march stops short of zero. Nothing bright may show through that.
+  trans=max(0.,trans-.008)/.992;
   float background=1.;
-  if(coverGround>0.){
-    depth=mix(depth,mix(${near}.,${clear}.,trans)*layerScale,coverGround);
+  if(terrain.z>0.&&ray.y<0.){
+    // One encoding for the whole lower half. A change of it at the rim of
+    // the valley would draw that rim across the clouds in front.
+    depth=mix(${near}.,${clear}.,trans)*layerScale;
     // At the distant ridges hand back to the original depth fade. Its
     // remaining sky weight is 1 - (1 - coverGround) * fade. Only the
     // uncovered part of that weight may contain the bare planet.
     float fade=smoothstep(${fadeStart}.,${fadeEnd}.,depth/layerScale)*(1.-smoothstep(${ridgeStart}.,${ridgeEnd}.,radius));
     float open=(1.-coverGround)*(1.-fade);
-    background=open/(open+coverGround);
+    if(coverGround>0.)background=open/(open+coverGround);
   }
   colour+=sky*(trans*background);`;
 

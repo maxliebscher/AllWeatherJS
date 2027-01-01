@@ -157,9 +157,14 @@ export async function createWeatherSky({scene,renderer,camera,quality='medium',f
       if(!rig)throw new Error('Sky already disposed');
       return rig.prepareCloudForms(next,direction,report,options);
     },
-    fadeCloudForms(weights){
+    fadeCloudForms(weights,detail=0){
       if(!rig)throw new Error('Sky already disposed');
-      rig.fadeCloudForms(weights);
+      rig.fadeCloudForms(weights,detail);
+    },
+    // 0 to 1. Inside a cloud there is no edge to keep, only grain to remove.
+    setMotionFilter(value=0){
+      if(!Number.isFinite(value)||value<0||value>1)throw new RangeError('Expected a motion filter from 0 to 1');
+      rig.setMotionFilter(value);
     },
     setMotionScale(value=null){
       if(!rig)throw new Error('Sky already disposed');
