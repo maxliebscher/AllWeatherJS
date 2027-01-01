@@ -5,7 +5,7 @@ import {createWeather,createWeatherSky,prepareSky,prepareAtmosphere,prepareCloud
 import {prepareCloudscape} from '../src/weather/cloudscape.js';
 import {inSlices,nextTask} from '../src/clouds/preparation.js';
 import {latticeRows} from '../src/clouds/noise.js';
-import {terrainMatte,terrainProfile,terrainRange} from '../src/clouds/march.js';
+import {terrainMatte,terrainProfile,terrainRange,landThrough} from '../src/clouds/march.js';
 
 import {studies,lightView,resetView,viewTilt,orbitFrame} from './cloud-views.js';
 import {towerGrowth,flightTower} from './cloud-flight.js';
@@ -172,7 +172,10 @@ async function receiver(sky,native,terrain,flash,matte){
     const cover=covered.mul(smoothstep(clearStart,clearEnd,distance).oneMinus());
     const through=distance.sub(near).div(clear-near).clamp(0,1);
     const ridges=smoothstep(ridgeStart,ridgeEnd,positionLocal.xz.length()).oneMinus();
-    const fade=smoothstep(fadeStart,fadeEnd,distance).mul(ridges);
+    // The same rule as landThrough in the GLSL receiver.
+    const rising=dir.y.greaterThanEqual(0),far=dir.length().div(scale).min(fadeEnd);
+    const end=rising.select(far,fadeEnd),start=rising.select(far.mul(.8),fadeStart);
+    const fade=smoothstep(start,end,distance).mul(ridges);
     // At full cover the result is cloud light + transmission * land. In
     // the transition divide out the opacity applied by normal blending.
     const opacity=mix(1,mix(fade,1,cover),above);
@@ -203,7 +206,7 @@ async function receiver(sky,native,terrain,flash,matte){
         'groundNormal=mat3(modelMatrix)*normal;groundClip=projectionMatrix*viewMatrix*vec4(groundPoint,1.);'+
         'ridgeRange=length(position.xz);');
       shader.fragmentShader=varyings+'uniform vec3 beam,fill,sun,strikePlace,strikeColour;uniform float strikeReach;uniform sampler2D skyLayer;uniform float above,range;uniform mat4 mirror;uniform vec3 waterHorizon;\n'+
-        shadowLookup+airPerspective+terrainRange+shader.fragmentShader.replace(
+        shadowLookup+airPerspective+terrainRange+landThrough+shader.fragmentShader.replace(
         '#include <color_fragment>','#include <color_fragment>\n vec3 up=normalize(groundNormal),leg=strikePlace-groundPoint;'+
         'float facing=max(0.,.2+.8*dot(up,normalize(leg)));'+
         'vec3 strike=strikeColour*(facing/(1.+dot(leg,leg)/(strikeReach*strikeReach))+.05);'+
@@ -218,7 +221,8 @@ async function receiver(sky,native,terrain,flash,matte){
         float cover=covered*(1.-smoothstep(${clearStart}.,${clearEnd}.,distanceM));
         float through=clamp((distanceM-${near}.)/${clear-near}.,0.,1.);
         float ridges=1.-smoothstep(${ridgeStart}.,${ridgeEnd}.,ridgeRange);
-        float fade=ridges*smoothstep(${fadeStart}.,${fadeEnd}.,distanceM);
+        vec3 leave=groundPoint-cameraPosition;
+        float fade=ridges*landThrough(distanceM,length(leave)/range,leave.y>=0.);
         float groundAlpha=mix(1.,mix(fade,1.,cover),above);
         diffuseColor.rgb=mix(diffuseColor.rgb,layer.rgb+diffuseColor.rgb*through,above*cover/max(.00001,groundAlpha));
         diffuseColor.a*=groundAlpha;`);
@@ -443,8 +447,7 @@ export async function createCloudStudy(renderer,quality='medium',cloudFormLighti
     // Inside the valley, replace the bare planet behind the cloud with
     // terrain in linear light. Leave the uncertain skyline to the ridge
     // fade. The same ray slope works across tiles and camera rolls.
-    const clearance=(centre.y-camera.position.y)/height;
-    ground.mask.value=view.shadow?0:1-T.MathUtils.smoothstep(clearance,.405,.48);
+    ground.mask.value=view.shadow?0:1;
     ground.range.value=kind==='landscape'&&view.bank?fieldScale:1;
     // Project onto typical foothill height, lowering it for low observers.
     const elevation=Math.min(250,camera.position.y*.125);

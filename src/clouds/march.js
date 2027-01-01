@@ -45,6 +45,17 @@ float valleyCover(float radius){
   return terrain.z*(1.-smoothstep(${inner}.,${outer}.,radius));
 }`;
 
+// How much of the land the cloud layer lets through outside the valley's own
+// composition. Below the horizon the layer stores transmission as a distance.
+// Above it the layer stores the distance of the cloud, which decides between
+// a hill and the cloud in front of it or behind it. All in layer metres.
+export const landThrough=/*glsl*/`
+float landThrough(float layer,float land,bool rising){
+  float end=rising?min(land,${fadeEnd}.):${fadeEnd}.;
+  float start=rising?.8*end:${fadeStart}.;
+  return smoothstep(start,end,layer);
+}`;
+
 const terrainSky=/*glsl*/`
   float radius=valleyRadius(ray);
   float coverGround=valleyCover(radius);
