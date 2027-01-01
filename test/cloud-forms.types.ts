@@ -18,9 +18,12 @@ const place = {
   volume, position: new Vector3(0, 620, -900), size: {x: 900, y: 680, z: 640},
   bearing: 18, density: .85, drift: 0
 } satisfies CloudForm;
+const optics = {turbidity: 3.2, groundAlbedo: .21};
+const fields = await prepareSky(optics);
+const atmosphere = await prepareAtmosphere({...optics, worker: false});
+const checked: number[] = [fields.turbidity, fields.groundAlbedo, atmosphere.turbidity, atmosphere.groundAlbedo];
 const options: WeatherSkyOptions = {
-  scene, camera, renderer: gl, quality: 'medium', fields: await prepareSky(),
-  atmosphere: await prepareAtmosphere(), cloudForms: [place] as const
+  scene, camera, renderer: gl, quality: 'medium', ...optics, fields, atmosphere, cloudForms: [place] as const
 };
 const sky: WeatherSky = await createWeatherSky(options);
 const staged: boolean = await sky.prepareCloudForms([place] as const, weather.state.sun, ms => ms.toFixed(2));

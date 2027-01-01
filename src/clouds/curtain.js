@@ -112,7 +112,7 @@ vec4 localShower(vec3 ray,float h,float mu,float reach){
   // deck, even when the observer stands in the rain shadow.
   float silver=pow(max(0.,mu),14.)*daylight*(1.-.76*altitude);
   mist+=vec3(.274,.241,.179)*silver*(.71+.29*gap);
-  vec3 warm=vec3(.091,.059,.053)+vec3(.42,.161,.064)*
+  vec3 warm=.55*skyDiffuse+(broadBeam+baseBeam)*
     (.55*edge+.34*gap+.42*(1.-altitude));
   mist=mix(mist,warm,dusk*lit);
   mist*=1.-.31*smoothstep(.16,1.12,altitude);

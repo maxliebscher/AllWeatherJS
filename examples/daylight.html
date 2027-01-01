@@ -1,0 +1,151 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <link rel="icon" href="data:,"><title>Daylight comparison · AllWeatherJS</title>
+  <style>
+    * { box-sizing: border-box }
+    :root { color-scheme: dark; font: 14px/1.35 system-ui, sans-serif; background: #191919; color: #eee }
+    body { margin: 0; min-height: 100svh; display: grid; place-items: center }
+    main { width: min(96vw, max(620px, calc((100svh - 128px) * 1.8 + 60px)), 2940px) }
+    header, footer, label { display: flex; align-items: center; gap: .65rem }
+    header, footer { flex-wrap: wrap; margin-block: 10px }
+    h1 { margin: 0 auto 0 0; font-size: 1.2rem; font-weight: 550; letter-spacing: -.025em }
+    label, footer { color: #bbb; font-size: .88rem }
+    select { background: #282828; border: 1px solid #525252; border-radius: 4px; padding: 5px 8px; font: inherit }
+    table { table-layout: fixed; border-spacing: 4px; width: 100%; font-variant-numeric: tabular-nums }
+    th { font-weight: 500; padding: 4px 0 }
+    th:first-child { width: 48px; text-align: right; padding-right: 10px }
+    td { padding: 0; background: #262626 }
+    canvas { display: block; width: 100%; height: auto }
+    footer { justify-content: space-between }
+    #status { color: #eee }
+    @media (max-width: 680px) {
+      :root { font-size: 12px }
+      h1 { flex-basis: 100% }
+      th:first-child { width: 32px; padding-right: 4px }
+      table { border-spacing: 2px }
+    }
+  </style>
+</head>
+<body>
+<main>
+  <header>
+    <h1>Daylight comparison</h1>
+    <label>View
+      <select id="bearing" disabled>
+        <option value="90">Across the sun</option>
+        <option value="0">Towards the sun</option>
+        <option value="180">Opposite the sun</option>
+      </select>
+    </label>
+    <label>Sky
+      <select id="cover" disabled>
+        <option value="clear">Clear</option>
+        <option value="fair">Partly cloudy</option>
+      </select>
+    </label>
+  </header>
+  <table aria-label="Sun elevation by turbidity">
+    <thead><tr><th scope="col">Sun</th><th scope="col">T 2</th><th scope="col">T 3</th><th scope="col">T 6</th></tr></thead>
+    <tbody></tbody>
+  </table>
+  <footer>
+    <span>Horizon to zenith · Albedo 0.20 · Eye 1.7 m · ACES exposure 0.846</span>
+    <span id="status" role="status">Preparing sky…</span>
+  </footer>
+</main>
+<script type="module">
+  import {ACESFilmicToneMapping, PerspectiveCamera, Scene, WebGLRenderer} from 'three';
+  import {createWeather, createWeatherSky, prepareSky} from '../src/index.js';
+
+  const heights = [60, 30, 15, 5], turbidities = [2, 3, 6];
+  const width = 960, height = 400, radians = Math.PI / 180;
+  const bearing = document.querySelector('#bearing'), cover = document.querySelector('#cover');
+  const status = document.querySelector('#status'), body = document.querySelector('tbody');
+  const fields = new Map(), scene = new Scene(), camera = new PerspectiveCamera(90, width / height, .1, 2000);
+  camera.position.set(0, 1.7, 0);
+  const views = heights.map(elevation => {
+    const row = body.insertRow(), label = document.createElement('th');
+    label.scope = 'row';
+    label.textContent = elevation + '°';
+    row.append(label);
+    return turbidities.map(turbidity => {
+      const canvas = document.createElement('canvas');
+      canvas.width = width;
+      canvas.height = height;
+      canvas.setAttribute('aria-label', 'Sun ' + elevation + '°, turbidity ' + turbidity);
+      row.insertCell().append(canvas);
+      return canvas.getContext('2d', {alpha: false});
+    });
+  });
+
+  async function makeRenderer() {
+    if (navigator.gpu) {
+      let gpu;
+      try {
+        const {WebGPURenderer} = await import('three/webgpu');
+        gpu = new WebGPURenderer();
+        await gpu.init();
+        if (gpu.backend.isWebGPUBackend) return gpu;
+      } catch {
+        // An adapter may be present but unavailable.
+      }
+      gpu?.dispose();
+    }
+    return new WebGLRenderer();
+  }
+
+  let renderer;
+  async function draw() {
+    bearing.disabled = cover.disabled = true;
+    try {
+      // Along the centre column, the bottom ray is level and the top ray points straight up.
+      const yaw = Number(bearing.value) * radians, pitch = camera.fov * .5 * radians;
+      camera.lookAt(Math.cos(yaw), 1.7 + Math.tan(pitch), -Math.sin(yaw));
+      const weather = createWeather({
+        preset: cover.value === 'fair' ? 'fair' : {clouds: 0, speed: 0},
+        day: 81, latitude: 0, seed: 2885, timeScale: 0, flashes: false
+      });
+      // One renderer and one live sky. The twelve cells hold only stills.
+      for (const [col, turbidity] of turbidities.entries()) {
+        status.textContent = 'Preparing T ' + turbidity + '…';
+        if (!fields.has(turbidity)) fields.set(turbidity, await prepareSky({turbidity}));
+        const sky = await createWeatherSky({renderer, scene, camera, fields: fields.get(turbidity)});
+        try {
+          for (const [row, elevation] of heights.entries()) {
+            await new Promise(resolve => setTimeout(() => requestAnimationFrame(resolve), 34));
+            // Equinox at the equator. Keep +X as the solar bearing in every cell.
+            const state = weather.setHour(6 + elevation / 15);
+            sky.invalidateHistory();
+            sky.update(state);
+            renderer.render(scene, camera);
+            views[row][col].drawImage(renderer.domElement, 0, 0);
+          }
+        } finally {
+          sky.dispose();
+        }
+      }
+      status.textContent = (renderer.isWebGPURenderer ? 'WebGPU' : 'WebGL') + ' · 12 views';
+    } catch (error) {
+      status.textContent = error.message;
+    } finally {
+      bearing.disabled = cover.disabled = false;
+    }
+  }
+
+  try {
+    renderer = await makeRenderer();
+    renderer.setSize(width, height, false);
+    renderer.toneMapping = ACESFilmicToneMapping;
+    renderer.toneMappingExposure = .846;
+    bearing.onchange = cover.onchange = draw;
+    await draw();
+    addEventListener('pagehide', event => { if (!event.persisted) renderer.dispose() });
+  } catch (error) {
+    status.textContent = error.message;
+  }
+</script>
+</body>
+</html>

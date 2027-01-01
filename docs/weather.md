@@ -77,13 +77,15 @@ console.log(state.front, state.rain)
 | --- | ---: | --- |
 | `bearing` | 0 | Orientation of the rows and ellipses, in degrees clockwise from world −Z. Wind still follows `direction` |
 | `spacing` | 320 | Positive horizontal scale of the low cells in metres. Larger values spread the cells out |
-| `verticalScale` | 1 | Field scale from 1 to 5. Raises the bank and upper sheets and extends the view towards the horizon |
+| `verticalScale` | 1 | Field scale from 1 to 5. Raises the bank and extends the view towards the horizon |
+| `middleHeight` | 1,050 × scale | Height in metres of ripples and stratus. Must be above the bank |
+| `cirrusHeight` | See below | Height in metres of the ice sheet. Must be above the middle sheet and at most 20,000 |
 | `development`, `streets`, `shelf` | .35, .3, 0 | Vertical growth, alignment in rows and the strength of the low bank |
 | `cirrus`, `ripples`, `stratus` | .25, 0, 0 | High fibres, patches of middle cloud and a continuous sheet that softens direct light |
 | `green` | 0 | Green cast of a deep, wet storm on its underside, the rain below it and the sky along the horizon |
 | `opening`, `shower` | absent | A break through the low bank and a finite source of rising, moist air |
 
-With scale `s`, the low bank occupies 307s to 785s metres. The middle sheet sits at 1,050s metres and high ice at 1,550s + 1,800(s − 1) metres. The [cloud flight](cloud-forms.md) uses `verticalScale: 3.45` with `spacing: 1660`, a bank from 1.06 to 2.71 km and cirrus near 9.76 km. Spacing, horizontal footprints and the boxes of individually placed clouds are explicit world dimensions. The scale leaves the weather clock and surface rain model unchanged.
+With scale `s`, the low bank occupies 307s to 785s metres. High ice defaults to the larger of 9,500 and 1,550s + 1,800(s − 1) metres. Explicit sheet heights are independent of scale. For example, the embers sky puts ripples at 6,800 m and cirrus at 9,800 m for post-sunset illumination. The [cloud flight](cloud-forms.md) uses `verticalScale: 3.45` with `spacing: 1660`, a bank from 1.06 to 2.71 km and cirrus near 9.76 km. Spacing, horizontal footprints and the boxes of individually placed clouds are explicit world dimensions. The scale leaves the weather clock and surface rain model unchanged.
 
 All seven layer weights run from 0 to 1. Each optional ellipse has a centre `x, z` at cloud base at time zero. Its positive `width` across the bearing and `depth` along it are full diameters in metres. Both shapes travel with the cloud field. The simulation snapshots these settings at creation. Use the original options to reproduce a scene. The state carries the normalized layout internally.
 

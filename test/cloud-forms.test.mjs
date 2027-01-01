@@ -492,12 +492,18 @@ test('the optional 194 constants replace only indirect light in the live and exp
   }
   for(const panorama of [false,true]){
     const options={forms:4,atmosphere:true,layered:true,panorama};
-    const analytic=assembleSkyShader(makeCloudTrace(options),'checkAnalytic');
-    const neural=assembleSkyShader(makeCloudTrace({...options,network:formNetwork}),'checkLearned');
-    assert.deepEqual(neural.images,analytic.images);
-    assert.deepEqual(neural.controls,analytic.controls);
+    const analytic=assembleSkyShader(makeCloudTrace(options),'checkForms');
+    const neural=assembleSkyShader(makeCloudTrace({...options,network:formNetwork}),'checkForms');
+    // Compare the entire common program. A change to the procedural
+    // bank can inline a temporary without touching the trained model.
+    const common=source=>source.replace(/fn formIndirect\([^]*?\n\}/,'');
+    assert.ok(analytic.wgsl!==neural.wgsl);
+    assert.ok(common(analytic.wgsl)===common(neural.wgsl),'only formIndirect may change');
+    for(const key of ['images','controls']){
+      const a=analytic[key],b=neural[key];
+      assert.ok(a.length===b.length&&a.every(({name,type},i)=>b[i].name===name&&b[i].type===type));
+    }
     assert.equal(neural.images.length,15);
-    assert.match(neural.wgsl,/var decay: f32 = \( \.443 - \( \.122 \* profile \) \)/);
     assert.ok(neural.wgsl.includes('fn formDirect')&&neural.wgsl.includes('fn formIndirect'));
     assert.ok(!neural.wgsl.includes('neighbours'));
   }

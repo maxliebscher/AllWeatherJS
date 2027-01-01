@@ -1,13 +1,12 @@
-import {cloudBase,shift,slope,cellPeriod,fieldOffset,rainCore,rainEdge} from '../weather/column.js';
+import {earth} from '../weather/optics.js';
+import {cloudBase,cloudTop,cloudDepth,shift,slope,cellPeriod,fieldOffset,rainCore,rainEdge} from '../weather/column.js';
 import {stormFieldGLSL} from '../storm-front.js';
 import {layers} from './layers.js';
-export {cloudBase};
+export {cloudBase,cloudTop,cloudDepth};
 
 // Curvature here limits the optical path to distant clouds.
 // The ground plane is in metres. Cameras are Y-up.
 export const airRadius=42000;
-export const cloudDepth=478;
-export const cloudTop=cloudBase+cloudDepth;
 
 // raised: the bank is taller than the ordinary one or shares the sky with
 // placed forms. Rays then run much further through it.
@@ -27,7 +26,7 @@ uniform vec3 flashPoint;
 uniform vec3 solarDir,moonDir;
 uniform vec2 lightMix;
 uniform vec3 horizonColor;
-uniform float heightASL,cloud,night,haze,sunset,clearDay,rainfall,snowfall,clock;
+uniform float heightASL,cloud,night,haze,sunset,rainfall,snowfall,clock;
 uniform float rainFront,airSpeed;
 uniform vec4 vortexDisc,vortexTurn;
 const vec3 fieldBias=vec3(${fieldOffset});
@@ -56,9 +55,14 @@ vec2 airRoots(float alt,float cosine,float shell){
 // A sheet is seen on the outgoing branch from below, and on the
 // incoming branch from above. Ignore the far side of the planet.
 float sheetDistance(float cosine,float shell){
-  if(cosine>0.&&heightASL<shell)return airRoots(heightASL,cosine,shell).y;
-  if(cosine<0.&&heightASL>shell)return airRoots(heightASL,cosine,shell).x;
-  return -1.;
+  if(cosine*(shell-heightASL)<=0.)return -1.;
+  // The upper sheets can be tens of kilometres away. Use the Earth's
+  // curvature here, independent of the shortened horizon of the bank.
+  float b=(${earth.radius*1000}.+heightASL)*cosine;
+  float k=(shell-heightASL)*(${earth.radius*2000}.+shell+heightASL);
+  float disc=b*b+k;
+  if(disc<0.)return -1.;
+  return k/(b+sign(cosine)*sqrt(disc));
 }
 ${raised?`// The ground plane can cut a grazing ray beyond the second crossing of
 // the cloud base. Keep both pieces in that case. Once the second one is

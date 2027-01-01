@@ -1,64 +1,25 @@
 import {finish} from '../clouds/preparation.js';
-// Single scattering at ground level through an Earth-sized atmosphere.
-// Kilometres. Spectral inputs from Hillaire, CGF 39 (2020). See docs/research.md.
-const radius=6360,top=100,outer=radius+top;
-const rayleigh=[.005802,.013558,.03310],ozone=[.000650,.001881,.000085];
-const aerosol=.003996,extinction=.00444;
+import {earth,optics,solarBeam,summer,ozoneDensity,aerosolPhase} from './optics.js';
+import {atmosphereRows,readBeam,readBounce} from './atmosphere.js';
+export {solarBeam};
+
+const {radius,top,rayleigh,ozone,scatteringAlbedo}=earth;
 const sq=x=>x*x;
 const fit=x=>Math.max(0,Math.min(1,x));
-const ozoneDensity=z=>Math.max(0,1-Math.abs(z-25)/15);
-function path(r,mu){
-  const k=outer*outer-r*r;
-  const b=r*mu;
-  return Math.sqrt(b*b+k)-b;
-}
-function altitude(r,s,t){
-  return Math.sqrt(r*r+t*(t+2*r*s))-radius;
-}
-function tangent(r){return Math.sqrt(1-sq(radius/r))}
 
-// Transmission of a parallel solar beam from space down to the sample.
-// A ray below the local tangent is in the planet's shadow.
-// The table builders write directly into the destination. A bake visits
-// millions of altitude samples, so keep their three densities in registers.
-export function solarBeam(height,mu,steps=64,out=[0,0,0],at=0){
-  const r=radius+height;
-  if(mu < -tangent(r)){
-    out[at]=out[at+1]=out[at+2]=0;
-    return out;
-  }
-  const distance=path(r,mu),minimum=Math.max(0,-mu*r);
-  let ray=0,haze=0,oz=0;
-  // Spend samples where the density scale height is short. For a setting
-  // sun the densest point can be in the middle rather than at an endpoint.
-  for(let side=-1;side<=1;side+=2){
-    const span=side<0?minimum:distance-minimum;
-    if(span<=0)continue;
-    const count=Math.ceil(steps*span/distance);
-    for(let i=0;i<count;i++){
-      const dt=span*(2*i+1)/(count*count);
-      const t=minimum+side*(span*sq(i/count)+dt*.5);
-      const z=altitude(r,mu,t);
-      ray+=Math.exp(-z/8)*dt;
-      haze+=Math.exp(-z/1.2)*dt;
-      oz+=ozoneDensity(z)*dt;
-    }
-  }
-  for(let k=0;k<3;k++)out[at+k]=Math.exp(-ray*rayleigh[k]-haze*extinction-oz*ozone[k]);
-  return out;
-}
-
-// The directional light and cloud rims use the same low-sun chromaticity.
+// The directional light uses the same atmospheric column as the sky.
 // Interpolate in sqrt(sine) to give grazing angles most of the resolution.
 // The caller supplies its own exposure and weather-dependent direct energy.
-let direct;
-export function directTint(out,elevation){
+const spectra=new WeakMap();
+export function directTint(out,elevation,profile=summer){
+  let direct=spectra.get(profile);
   if(!direct){
     direct=new Float32Array(2*41);
     for(let i=0;i<41;i++){
-      const [r,g,b]=solarBeam(.42,sq(i/40),96);
+      const [r,g,b]=solarBeam(.42,sq(i/40),96,[0,0,0],0,profile);
       direct[i*2]=g/r;direct[i*2+1]=b/r;
     }
+    spectra.set(profile,direct);
   }
   const u=Math.sqrt(fit(elevation))*40;
   const i=Math.min(39,Math.floor(u)),j=i*2,t=u-i;
@@ -68,92 +29,102 @@ export function directTint(out,elevation){
   return out;
 }
 
-// Hoist the curved paths for each view elevation out of the angular loops.
-function sightline(s,steps){
-  const rows=[],distance=path(radius,s),through=[1,1,1];
+// Hold the view path fixed for all sun positions. The two coefficients
+// already include extinction from the eye to the start of the interval
+// and the integral through the interval. Each phase is applied only once.
+function sightline(s,steps,profile){
+  const rows=[],b=radius*s,distance=Math.sqrt(b*b+top*(2*radius+top))-b,through=[1,1,1];
   for(let i=0;i<steps;i++){
     const dt=distance*(2*i+1)/(steps*steps);
     const t=distance*sq(i/steps)+dt*.5;
-    const height=altitude(radius,s,t);
+    const r=Math.sqrt(radius*radius+t*(t+2*b)),height=r-radius;
     const m=Math.exp(-height/8),a=Math.exp(-height/1.2),o=ozoneDensity(height);
-    const row={height,t,ratio:1/(height+radius),shadow:-tangent(height+radius),source:[]};
+    const source=[];
     for(let k=0;k<3;k++){
-      const scatter=m*rayleigh[k],loss=scatter+a*extinction+o*ozone[k];
+      const scatter=m*rayleigh[k],dust=a*profile.extinction[k],loss=scatter+dust+o*ozone[k];
       const change=-Math.expm1(-dt*loss);
       const integral=through[k]*change/loss;
-      row.source.push(scatter*integral,a*aerosol*integral);
+      source.push(scatter*integral,dust*scatteringAlbedo*integral);
       through[k]*=1-change;
     }
-    rows.push(row);
+    rows.push({height,t,ratio:1/r,source});
   }
   return rows;
 }
 
-// Cache the illumination just along this ray. Solar angles are packed
-// quadratically above the local tangent to resolve the last shaft of light.
-function* illuminate(rows){
-  const n=96;
-  for(const sample of rows){
-    sample.grid=new Float64Array(3*(n+2));
-    sample.scale=n*n/(1-sample.shadow);
-    for(let i=0;i<=n;i++){
-      if((i&31)===0)yield;
-      const mu=i*i/sample.scale+sample.shadow;
-      solarBeam(sample.height,mu,48,sample.grid,3*i);
-    }
-  }
-}
-
-function radiance(rows,sun,cosine,result=[0,0,0]){
-  const r=3*(1+cosine*cosine)/(16*Math.PI),g=.78;
-  const m=r*2*(1-g*g)/((2+g*g)*Math.pow(1+g*g-2*g*cosine,1.5));
-  result[0]=result[1]=result[2]=0;
+function radiance(rows,sun,cosine,profile,tables,exact,result,beam,bounce){
+  const ray=3*(1+cosine*cosine)/(16*Math.PI);
+  const mie=aerosolPhase(cosine);
+  result.fill(0);
   for(const p of rows){
-    const mu=(radius*sun+p.t*cosine)*p.ratio;
-    if(mu<p.shadow)continue;
-    const s=p.source;
-    if(p.grid){
-      const x=Math.sqrt((mu-p.shadow)*p.scale);
-      const i=Math.floor(x),b=x-i,a=1-b;
-      for(let k=0;k<3;k++){
-        const j=3*i+k;
-        result[k]+=(a*p.grid[j]+b*p.grid[j+3])*(s[2*k]*r+s[2*k+1]*m);
-      }
-    }else{
-      const beam=solarBeam(p.height,mu,128);
-      for(let k=0;k<3;k++)result[k]+=beam[k]*(s[2*k]*r+s[2*k+1]*m);
+    const mu=(radius*sun+p.t*cosine)*p.ratio,s=p.source;
+    if(exact)solarBeam(p.height,mu,128,beam,0,profile);
+    else readBeam(tables.beam,p.height,mu,beam);
+    // The Earth can hide the sun without hiding the illuminated upper air.
+    if(tables)readBounce(tables.bounce,p.height,mu,bounce);
+    for(let k=0;k<3;k++){
+      const molecular=s[2*k],dust=s[2*k+1];
+      result[k]+=beam[k]*(molecular*ray+dust*mie)+bounce[k]*(molecular+dust);
     }
   }
   return result;
 }
 
 const cosine=(v,s,azimuth)=>v*s+Math.sqrt(Math.max(0,(1-v*v)*(1-s*s)))*azimuth;
-// Slow independent quadrature for QA and camera metering. View and light
-// are signed sines of elevation. Azimuth is the horizontal dot product.
-export function skyRadiance(view,sun,azimuth){
-  return radiance(sightline(view,144),sun,cosine(view,sun,azimuth));
+// Independent, dense solar quadrature. Supply tables to include the
+// diffuse field, otherwise return just the first order for comparison.
+export function skyRadiance(view,sun,azimuth,tables){
+  const profile=tables?optics(tables):summer;
+  return radiance(sightline(view,144,profile),sun,cosine(view,sun,azimuth),profile,tables,true,
+    [0,0,0],[0,0,0],[0,0,0]);
 }
 
 // Layout: elevation, solar elevation, relative azimuth. Cube-root encoding
-// preserves the extremely faint purplish afterglow in an eight-bit volume.
+// preserves the faint afterglow in an eight-bit volume.
 export const airSize=Object.freeze({view:40,sun:45,back:16,below:12,range:.5});
-export const bakeDaylight=()=>finish(daylightRows());
-export function* daylightRows(){
+// Dense at the horizon, but also meet the zenith with a zero derivative.
+// A plain square left the last 18 degrees in one cell. The negative
+// extension now reaches nautical twilight instead of freezing at -8°.
+export const elevationSine=u=>u*Math.abs(u)/(u*u+sq(1-Math.abs(u)));
+function coordinate(s){
+  const a=Math.sqrt(fit(Math.abs(s)));
+  return Math.sign(s)*a/(a+Math.sqrt(fit(1-Math.abs(s))));
+}
+export const bakeDaylight=options=>finish(daylightRows(options));
+export function* daylightRows(options){
+  const tables=yield* atmosphereRows(options),profile=optics(tables);
   const {view,sun,back,below,range}=airSize;
-  const bytes=new Uint8Array(view*sun*back*4),col=[0,0,0];
+  const bytes=new Uint8Array(view*sun*back*4),col=[0,0,0],beam=[0,0,0],bounce=[0,0,0];
   for(let x=0;x<view;x++){
-    const v=sq(x/(view-1)),rows=sightline(v,40);
-    yield* illuminate(rows);
+    const v=elevationSine(x/(view-1)),rows=sightline(v,40,profile);
     for(let y=0;y<sun;y++){
-      if((y&3)===0)yield;
-      const sy=(y-below)/(sun-below-1),s=sy*Math.abs(sy);
+      yield;
+      const s=elevationSine((y-below)/(sun-below-1));
       for(let z=0;z<back;z++){
         const c=1-2*sq(z/(back-1)),at=4*(x+view*(y+sun*z));
-        radiance(rows,s,cosine(v,s,c),col);
+        radiance(rows,s,cosine(v,s,c),profile,tables,false,col,beam,bounce);
         for(let k=0;k<3;k++)bytes[at+k]=Math.round(255*Math.cbrt(fit(col[k]/range)));
         bytes[at+3]=255;
       }
     }
   }
   return bytes;
+}
+
+// Mirror the trilinear RGBA8 sampler in clearAir for diffuse metering
+// and numerical checks. Interpolate the encoded bytes before decoding.
+export function daylightAt(bytes,v,s,azimuth,out=[0,0,0]){
+  const {view,sun,back,below,range}=airSize;
+  const x=(view-1)*coordinate(fit(v));
+  const y=Math.max(0,Math.min(sun-1,below+(sun-below-1)*coordinate(s)));
+  const z=(back-1)*Math.sqrt(fit(.5-.5*azimuth));
+  const i=Math.min(view-2,Math.floor(x)),j=Math.min(sun-2,Math.floor(y)),k=Math.min(back-2,Math.floor(z));
+  const u=x-i,w=y-j,t=z-k,at=4*(i+view*(j+sun*k)),row=4*view,plane=row*sun;
+  for(let n=0;n<3;n++){
+    const a=at+n,b=a+plane;
+    const c=((1-u)*bytes[a]+u*bytes[a+4])*(1-w)+((1-u)*bytes[a+row]+u*bytes[a+row+4])*w;
+    const d=((1-u)*bytes[b]+u*bytes[b+4])*(1-w)+((1-u)*bytes[b+row]+u*bytes[b+row+4])*w;
+    out[n]=range*(((1-t)*c+t*d)/255)**3;
+  }
+  return out;
 }

@@ -2,7 +2,8 @@ import { Data3DTexture, DataTexture, DoubleSide, LinearFilter, Mesh, PlaneGeomet
 import { NodeMaterial } from 'three/webgpu'
 import { cameraWorldMatrix, positionLocal, sampler, screenCoordinate, texture, texture3D,
   uniform, uv, vec4, wgslFn } from 'three/tsl'
-import { assembleSkyShader } from './assemble.js'
+import { assembleSkyShader, needsTranslation, rememberShaders, shaderRows } from './assemble.js'
+import { bakeInWorker, inSlices } from '../clouds/preparation.js'
 import { prepareVolume } from './volume.js'
 
 function makePass(renderer, refs, source, pass) {
@@ -72,10 +73,20 @@ function makePass(renderer, refs, source, pass) {
   return mesh
 }
 
+async function prepare(stages) {
+  const missing = stages.filter(needsTranslation)
+  if (!missing.length) return
+  const work = () => shaderRows(missing)
+  const programs = typeof Worker === 'undefined' ? await inSlices(work()) : await bakeInWorker(
+    () => new Worker(new URL('./assemble-worker.js', import.meta.url), { type: 'module' }), work, missing)
+  rememberShaders(missing, programs)
+}
+
 /** Create the pass factory only after the WebGPU renderer has initialized. */
 export async function createSkyBackend(renderer) {
   if (!renderer.backend?.isWebGPUBackend) throw new TypeError('Expected the native WebGPU backend')
   return {
+    prepare,
     maxTextureSize: renderer.backend.device.limits.maxTextureDimension2D,
     target: options => new RenderTarget(1, 1, options),
     makePass: (refs, source, vertex, pass) => makePass(renderer, refs, source, pass)

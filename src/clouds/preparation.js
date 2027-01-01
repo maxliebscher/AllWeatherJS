@@ -41,7 +41,7 @@ export async function inSlices(work,report,current){
 
 // A blocked module worker (e.g. a content security policy) must not
 // turn into a blocking bake on the UI thread.
-export function bakeInWorker(create,work){
+export function bakeInWorker(create,work,input){
   return new Promise((resolve,reject)=>{
     const job=create();
     job.onmessage=e=>{
@@ -54,6 +54,10 @@ export function bakeInWorker(create,work){
       job.terminate();
       reject(new Error(event.message||'Cloud worker unavailable'));
     };
+    if(input!==undefined){
+      try{job.postMessage(input)}
+      catch(error){job.terminate();reject(error)}
+    }
   }).catch(()=>inSlices(work()));
 }
 

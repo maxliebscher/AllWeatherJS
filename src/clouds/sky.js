@@ -2,8 +2,9 @@ import * as T from 'three';
 import {prepareVolumeGL} from '../gpu/volume.js';
 import {prepareCloudTexture} from './field.js';
 import {quadShader,traceClouds,makeCloudTrace,createCloudPass,isCalm} from './march.js';
-import {createAirVolume} from './atmosphere.js';
-import {airExposure} from '../weather/atmosphere.js';
+import {nextTask} from './preparation.js';
+import {createAirVolume,airFragment} from './atmosphere.js';
+import {skyLighting,nightHorizon} from './illumination.js';
 import {createCloudShadow} from './shadows.js';
 import {createSkyHistory,resolveShader} from './history.js';
 import {createSkyLens,skyScreen,skyDisplay} from './lens.js';
@@ -78,15 +79,24 @@ function rasterState(renderer){
   };
 }
 
-export function createVolumeSky(scene,camera,renderer,shared,fields,backend=null,tables=null,initialForms=[],network='',settle=0,staged=false){
+export async function createVolumeSky(scene,camera,renderer,shared,fields,backend=null,tables=null,initialForms=[],network='',settle=0,staged=false){
   const makePass=backend?.makePass??webglPass;
   const target=()=> (backend?.target??webglTarget)({
     type:T.HalfFloatType,depthBuffer:false,stencilBuffer:false
   });
-  const field=prepareCloudTexture(fields);
+  const field=prepareCloudTexture(fields),lighting=skyLighting(fields),horizon=new T.Color();
+  const midnight=new T.Color().fromArray(nightHorizon);
   if(!backend)prepareVolumeGL(renderer,field.volume.value);
   const uniforms={
-    clearDay:{value:0},rainfall:{value:0},snowfall:{value:0},rainFront:{value:0},airSpeed:{value:1},
+    broadBeam:{value:new T.Color()},baseBeam:{value:new T.Color()},crestBeam:{value:new T.Color()},
+    airColumn:{value:new T.Matrix3()},returnDepth:{value:new T.Vector3()},bankScreen:{value:new T.Vector4()},
+    aerosolReturn:{value:new T.Vector3()},
+    midPaths:{value:new T.Matrix3()},icePaths:{value:new T.Matrix3()},
+    cloudBeam:{value:new T.Color()},middleBeam:{value:new T.Color()},iceBeam:{value:new T.Color()},skyDiffuse:{value:new T.Color()},
+    groundAlbedo:{value:fields.groundAlbedo},
+    fairDay:{value:0},aureole:{value:310},
+    sheetDepth:{value:0},clearLoss:{value:new T.Vector3()},airGain:{value:1},airNight:{value:0},
+    rainfall:{value:0},snowfall:{value:0},rainFront:{value:0},airSpeed:{value:1},
     solarDir:shared.sunDir,moonDir:{value:new T.Vector3(.45,.65,-.5).normalize()},
     lightMix:{value:new T.Vector2(1,0)},
     ...shared,
@@ -99,15 +109,27 @@ export function createVolumeSky(scene,camera,renderer,shared,fields,backend=null
     jitter:{value:0},pixelSize:{value:new T.Vector2()},offset:{value:new T.Vector2()},
   };
   const forms=createFormSet(uniforms,initialForms,renderer);
+  if(initialForms.length)await forms.initialize();
   const shadow=createCloudShadow(uniforms,{makePass,target:backend?.target??webglTarget});
   Object.assign(uniforms,shadow.uniforms);
-  const air=tables&&createAirVolume(tables,{makePass,target:backend?.target??webglTarget,uniforms,vertex:quadShader});
-  if(air)Object.assign(uniforms,air.uniforms);
   const raw=target(),passScene=new T.Scene(),passCamera=new T.OrthographicCamera(-1,1,1,-1,0,1);
   const trace=createCloudPass(passScene,makePass,uniforms,
-    (layered,count,attenuated,calm,raised)=>!layered&&!air&&!count&&!calm&&!raised?traceClouds:
-      makeCloudTrace({atmosphere:!!air,layered,forms:count,raised,network,attenuated,calm}),
-    (air?'traceAir':'trace')+(network?'Neural':''));
+    (layered,count,attenuated,calm,raised)=>!layered&&!tables&&!count&&!calm&&!raised?traceClouds:
+      makeCloudTrace({atmosphere:!!tables,layered,forms:count,raised,network,attenuated,calm}),
+    (tables?'traceAir':'trace')+(network?'Neural':''));
+  // Translate the initial passes away from the render thread. A layered
+  // or storm variant can also be prepared by the host through compile().
+  if(backend){
+    const count=initialForms.length,raised=count>0;
+    const stages=[{pass:'resolve',source:resolveShader},{pass:'display',source:skyDisplay},
+      shadow.describe(false,count,false,false,raised),
+      trace.describe(false,count,initialForms.some(item=>item.sunLoss>0),staged,raised)];
+    if(tables)stages.push({pass:'air',source:airFragment});
+    await backend.prepare(stages);
+    await nextTask();
+  }
+  const air=tables&&await createAirVolume(tables,{makePass,target:backend?.target??webglTarget,uniforms,vertex:quadShader});
+  if(air)Object.assign(uniforms,air.uniforms);
   const history=createSkyHistory(settle),resolveScene=new T.Scene();
   const resolve=makePass({...history.resolve,pixelSize:uniforms.pixelSize,offset:uniforms.offset,
     cloud:uniforms.cloud},resolveShader,quadShader,'resolve');
@@ -120,6 +142,7 @@ export function createVolumeSky(scene,camera,renderer,shared,fields,backend=null
   // ordinary sky keeps its own sampling, light and filter.
   const isRaised=()=>forms.count>0||uniforms.layerScale.value>1||uniforms.greenCast.value>0;
   const skyDither={value:0};
+  if(backend)await nextTask();
   const display=makePass({skyDither,...reflection,toSky:lens.screen,skyToWorld:lens.skyToWorld,correctView:lens.correctView,
     aspect:uniforms.aspect,tanFov:uniforms.tanFov,horizonColor:uniforms.horizonColor,
     night:uniforms.night,haze:uniforms.haze,mode:uniforms.mode,layerScale:uniforms.layerScale,
@@ -158,6 +181,11 @@ export function createVolumeSky(scene,camera,renderer,shared,fields,backend=null
     // The target and the output state belong to the key of a program.
     async compile({layered=false,forms:count=0,storms=false,raised=false}={}){
       if(!Number.isInteger(count)||count<0||count>4)throw new RangeError('Expected 0 to 4 cloud forms');
+      if(backend){
+        await backend.prepare([shadow.describe(!!layered,count,false,false,raised||count>0),
+          trace.describe(!!layered,count,false,staged&&!storms,raised||count>0)]);
+        if(disposed)throw new Error('Sky already disposed');
+      }
       await trace.compile(!!layered,count,false,staged&&!storms,stage=>{
         let work;
         offscreen(()=>{
@@ -197,7 +225,7 @@ export function createVolumeSky(scene,camera,renderer,shared,fields,backend=null
       camera=nextCamera;
       invalidate();
     },
-    render(quality='medium'){
+    render(quality='medium',ambientCover){
       // Input and camera validation can fail before any target changes.
       // Keep the previous frame reusable but block a mixed HDR snapshot.
       ready=false;
@@ -212,7 +240,38 @@ export function createVolumeSky(scene,camera,renderer,shared,fields,backend=null
       // a full-resolution camera cut every eighth frame.
       const lightingChanged=forms.sync(uniforms.flow.value);
       if(lightingChanged)shadow.invalidate();
-      if(air)air.uniforms.airGain.value=airExposure(tables,uniforms.solarDir.value.y);
+      const hasMiddle=uniforms.aloft.value.w>0||uniforms.midCover.value>0;
+      const light=lighting(uniforms.solarDir.value.y,uniforms.layerScale.value,uniforms.heightASL.value,
+        hasMiddle,uniforms.sheetHeights.value,uniforms.cloud.value,
+        Math.max(uniforms.rainFront.value,uniforms.rainfall.value,uniforms.snowfall.value,uniforms.stormTiming.value.y),ambientCover);
+      uniforms.fairDay.value=light.fairDay;
+      uniforms.aureole.value=light.aureole;
+      uniforms.airColumn.value.fromArray(light.column);
+      uniforms.returnDepth.value.fromArray(light.returnDepth);
+      uniforms.aerosolReturn.value.fromArray(light.aerosol);
+      uniforms.bankScreen.value.fromArray(light.screen);
+      uniforms.airGain.value=light.gain;
+      uniforms.airNight.value=uniforms.night.value*light.nightGain;
+      uniforms.airSun.value.multiplyScalar(light.disc);
+      uniforms.cloudBeam.value.fromArray(light.beam);
+      uniforms.broadBeam.value.fromArray(light.broad);
+      uniforms.baseBeam.value.fromArray(light.base);
+      uniforms.crestBeam.value.fromArray(light.crest);
+      uniforms.midPaths.value.fromArray(light.midPaths);
+      uniforms.icePaths.value.fromArray(light.icePaths);
+      uniforms.middleBeam.value.fromArray(light.middle);
+      uniforms.iceBeam.value.fromArray(light.ice);
+      uniforms.skyDiffuse.value.fromArray(light.diffuse);
+      uniforms.clearLoss.value.fromArray(light.eyeLoss);
+      uniforms.sheetDepth.value=light.sheetDepth;
+      // Match the clear sky at the horizon, including the night floor.
+      // A daytime host colour mixed into twilight makes a bright seam
+      // below the horizon. Keep it for weather that obscures the sky.
+      const opaque=Math.max(T.MathUtils.smoothstep(uniforms.cloud.value,.5,.9),uniforms.haze.value,
+        uniforms.snowfall.value,uniforms.rainfall.value);
+      horizon.copy(midnight).multiplyScalar(uniforms.airNight.value);
+      horizon.r+=light.horizon[0];horizon.g+=light.horizon[1];horizon.b+=light.horizon[2];
+      uniforms.horizonColor.value.lerp(horizon,1-opaque);
       const skyCamera=lens.aim(camera,uniforms,forms.count===0);
       // setViewOffset keeps camera.aspect at the full image's aspect ratio.
       const ratio=uniforms.aspect.value;

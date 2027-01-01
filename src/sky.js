@@ -1,9 +1,11 @@
 import {Vector2,Vector3,Vector4,Color} from 'three';
 import {writeStormUniforms} from './storm-front.js';
-import {prepareSky,prepareAtmosphere,checkFields,checkAtmosphere} from './prepare.js';
+import {prepareSky,prepareAtmosphere,restoreSky,checkAtmosphere} from './prepare.js';
 import {createVolumeSky} from './clouds/sky.js';
 import {airRadius,cloudBase,cloudDepth} from './clouds/density.js';
-import {earth} from './weather/atmosphere.js';
+import {earth,optics,summer} from './weather/optics.js';
+import {middleLevel,iceLevel} from './weather/cloudscape.js';
+import {directTint} from './weather/solar-air.js';
 import {placements} from './clouds/forms.js';
 export {shadowLookup,airShafts} from './clouds/sunbeams.js';
 
@@ -22,7 +24,7 @@ function skyInputs(){
     discharge:{value:new Vector4(0,0,0,0)},flashScale:{value:1},
     layerScale:{value:1},airRadius:scalar(),baseHeight:scalar(),layerDepth:scalar(),topHeight:scalar(),
     strata:{value:new Vector4(0,0,0,0)},aloft:{value:new Vector4(1,0,0,0)},
-    midCover:scalar(),greenCast:scalar(),
+    midCover:scalar(),greenCast:scalar(),sheetHeights:{value:new Vector2(middleLevel(1),iceLevel(1))},
     drySlot:{value:new Vector4(0,0,0,0)},showerCell:{value:new Vector4(0,0,0,0)},
     vortexDisc:{value:new Vector4(0,0,0,0)},vortexTurn:{value:new Vector4(0,0,0,0)},
     stormAxis:{value:new Vector4(0,0,0,0)},stormTiming:{value:new Vector4(0,0,0,0)},
@@ -37,13 +39,14 @@ function moveCell(target,shape,dx,dz){
   if(shape)target.set(shape.x-dx,shape.z-dz,shape.across,shape.along);
   else target.set(0,0,0,0);
 }
-function transfer(u,s,c){
+function transfer(u,s,c,profile){
   if(c){
     // Heights and all vertical probe lengths share one scale. A larger
     // horizon radius extends the grazing path proportional to scale²
     // (chord length ~ sqrt(radius * depth)), capped at Earth radius.
     const scale=c.verticalScale??1;
     u.layerScale.value=scale;
+    u.sheetHeights.value.set(c.middleHeight??middleLevel(scale),c.cirrusHeight??iceLevel(scale));
     u.airRadius.value=Math.min(earth.radius*1000,airRadius*scale**3);
     u.baseHeight.value=cloudBase*scale;
     u.layerDepth.value=cloudDepth*scale;
@@ -58,6 +61,7 @@ function transfer(u,s,c){
     moveCell(u.showerCell.value,c.shower,dx,dz);
   }else if(u.strata.value.w){
     u.layerScale.value=1;
+    u.sheetHeights.value.set(middleLevel(1),iceLevel(1));
     u.strata.value.set(0,0,0,0);
     u.aloft.value.set(1,0,0,0);
     u.midCover.value=u.greenCast.value=0;
@@ -69,13 +73,13 @@ function transfer(u,s,c){
   u.moonDir.value.copy(s.moon);
   u.lightMix.value.set(s.daylight,s.moonlight);
   u.horizonColor.value.copy(s.horizon);
-  u.airSun.value.copy(s.tint);
+  if(profile.turbidity===summer.turbidity)u.airSun.value.copy(s.tint);
+  else directTint(u.airSun.value,s.sun.y,profile);
   u.clock.value=s.time;
   u.night.value=s.night;
   u.sunset.value=s.sunset;
   u.haze.value=s.fog;
   u.cloud.value=s.clouds;
-  u.clearDay.value=Math.max(0,1-s.clouds*1.9);
   u.rainFront.value=s.front;
   u.rainfall.value=s.rain;
   u.snowfall.value=s.snow;
@@ -97,11 +101,21 @@ function transfer(u,s,c){
 }
 
 export async function createWeatherSky({scene,renderer,camera,quality='medium',fields,atmosphere=false,
+  turbidity=atmosphere?.turbidity??fields?.turbidity,groundAlbedo=atmosphere?.groundAlbedo??fields?.groundAlbedo,
   cloudForms=[],cloudFormLighting='analytic',settle=0,staged=false}={}){
   if(!scene?.isScene||!perspective(camera)||!(renderer?.isWebGLRenderer||renderer?.isWebGPURenderer)){
     throw new TypeError('Expected a Scene, PerspectiveCamera and a Three.js renderer');
   }
   checkQuality(quality);
+  const profile=optics({turbidity,groundAlbedo});
+  if(atmosphere&&atmosphere!==true){
+    checkAtmosphere(atmosphere);
+    const saved=optics(atmosphere);
+    if(atmosphere.turbidity===undefined||atmosphere.groundAlbedo===undefined)atmosphere=true;
+    else if(saved.turbidity!==profile.turbidity||saved.groundAlbedo!==profile.groundAlbedo){
+      throw new RangeError('Atmosphere tables must match sky turbidity and groundAlbedo');
+    }
+  }
   if(!Number.isInteger(settle)||settle<0||settle>64)throw new RangeError('Expected settle from 0 to 64 frames');
   const forms=placements(cloudForms);
   if(cloudFormLighting!=='analytic'&&cloudFormLighting!=='neural'){
@@ -116,13 +130,11 @@ export async function createWeatherSky({scene,renderer,camera,quality='medium',f
   }else if(!renderer.extensions.has('EXT_color_buffer_float')){
     throw new Error('The sky needs renderable half-float textures');
   }
-  fields??=await prepareSky();
-  checkFields(fields);
-  const tables=atmosphere?atmosphere===true?await prepareAtmosphere():atmosphere:null;
-  if(tables)checkAtmosphere(tables);
+  fields=fields==null?await prepareSky(profile):await restoreSky(fields,profile);
+  const tables=atmosphere===true?await prepareAtmosphere(profile):atmosphere||null;
   const network=cloudFormLighting==='neural'?(await import('./clouds/form-network.js')).formNetwork:'';
-  let rig=createVolumeSky(scene,camera,renderer,skyInputs(),fields,backend,tables,forms,network,settle,staged===true);
-  let finalStats,formation=null;
+  let rig=await createVolumeSky(scene,camera,renderer,skyInputs(),fields,backend,tables,forms,network,settle,staged===true);
+  let finalStats,formation=null,ambientCover;
   return {
     sky:rig.sky,
     shadowUniforms:rig.shadow.uniforms,
@@ -155,18 +167,20 @@ export async function createWeatherSky({scene,renderer,camera,quality='medium',f
       if(!rig)throw new Error('Sky already disposed');
       checkQuality(preset);
       const current=state.passage?null:state.cloudscape??null;
-      if(current!==formation){
+      const regional=state.ambientCover;
+      if(current!==formation||ambientCover!==regional){
         rig.invalidateHistory();
         formation=current;
+        ambientCover=regional;
       }
       try{
-        transfer(rig.uniforms,state,current);
+        transfer(rig.uniforms,state,current,profile);
       }catch(error){
         // A partial weather transfer cannot be exported or reused.
         rig.invalidateHistory();
         throw error;
       }
-      rig.render(preset);
+      rig.render(preset,regional);
     },
     dispose(){
       if(!rig)return;

@@ -1,7 +1,8 @@
-import {coverageMap} from './weather/coverage.js';
-import {rememberLevels} from './gpu/volume.js';
+import {coverageMap,coverageRows} from './weather/coverage.js';
+import {rememberLevels,ensureLevels} from './gpu/volume.js';
 import {bakeInWorker,inSlices} from './clouds/preparation.js';
-import {skyRows,airRows,grainRows,joinSky} from './clouds/bake.js';
+import {airRows,grainRows} from './clouds/bake.js';
+import {optics} from './weather/optics.js';
 import {airSize} from './weather/solar-air.js';
 import {airTables,atmosphereRows} from './weather/atmosphere.js';
 import {volumeWidth} from './clouds/noise.js';
@@ -21,25 +22,67 @@ export function checkAtmosphere({beam,bounce}){
     throw new TypeError('Expected atmosphere:true or the tables from prepareAtmosphere()');
   }
 }
-let tables;
-// Static tables for createWeatherSky({atmosphere}). The same for any
-// weather, hour, place and renderer.
-export function prepareAtmosphere({worker=true}={}){
-  if(!worker||typeof Worker==='undefined')return inSlices(atmosphereRows());
-  return tables??=bakeInWorker(
-    ()=>new Worker(new URL('./clouds/atmosphere-worker.js',import.meta.url),{type:'module'}),atmosphereRows);
+
+// A single recent profile per builder keeps a slider sweep bounded. The
+// much larger, weather-independent noise and its mips are always reused.
+function cachedBake(build){
+  let last;
+  return ({worker=true,...options}={})=>{
+    const {turbidity,groundAlbedo}=optics(options);
+    const useWorker=worker&&typeof Worker!=='undefined';
+    if(last&&last.turbidity===turbidity&&last.groundAlbedo===groundAlbedo&&last.useWorker===useWorker){
+      return last.task;
+    }
+    const task=build({turbidity,groundAlbedo},useWorker);
+    last={turbidity,groundAlbedo,useWorker,task};
+    task.catch(()=>{if(last?.task===task)last=null});
+    return task;
+  };
 }
 
-let task;
-function unpack({fields,levels,coverage}){
-  coverageMap(coverage);
+export const prepareAtmosphere=cachedBake((options,worker)=>{
+  const rows=()=>atmosphereRows(options);
+  if(!worker)return inSlices(rows());
+  return bakeInWorker(
+    ()=>new Worker(new URL('./clouds/atmosphere-worker.js',import.meta.url),{type:'module'}),rows,options);
+});
+
+let grain,covered=false;
+const prepareLight=cachedBake(async(options,worker)=>{
+  const withCoverage=!covered,rows=()=>airRows(options,withCoverage);
+  const {coverage,...light}=worker?await bakeInWorker(
+    ()=>new Worker(new URL('./clouds/bake-worker.js',import.meta.url),{type:'module',name:'air'}),
+    rows,{...options,withCoverage}):await inSlices(rows());
+  if(coverage){coverageMap(coverage);covered=true}
+  return light;
+});
+
+export const prepareSky=cachedBake(async(options,worker)=>{
+  const air=prepareLight({...options,worker});
+  grain??=(worker?bakeInWorker(
+    ()=>new Worker(new URL('./clouds/bake-worker.js',import.meta.url),{type:'module',name:'grain'}),
+    grainRows):inSlices(grainRows())).catch(error=>{grain=null;throw error});
+  const [light,levels]=await Promise.all([air,grain]);
   rememberLevels(levels);
+  return {...light,noise:levels[0].data};
+});
+
+// A host may restore only the public arrays from disk. Rebuild derived
+// fields cooperatively before either renderer can request a synchronous
+// coverage map or a mip chain. Never edit the host's arrays.
+export async function restoreSky(fields,profile){
+  checkFields(fields);
+  const old=optics(fields);
+  // Untagged caches predate the change of LUT coordinates. Their
+  // dimensions still match, so validate the optical metadata as well.
+  if(fields.turbidity===undefined||fields.groundAlbedo===undefined||
+    old.turbidity!==profile.turbidity||old.groundAlbedo!==profile.groundAlbedo){
+    const light=await prepareLight(profile);
+    fields={...light,noise:fields.noise};
+  }else if(!covered){
+    await inSlices(coverageRows());
+    covered=true;
+  }
+  await ensureLevels(fields.noise,volumeWidth);
   return fields;
-}
-export function prepareSky({worker=true}={}){
-  if(!worker||typeof Worker==='undefined')return inSlices(skyRows()).then(unpack);
-  return task??=Promise.all([
-    bakeInWorker(()=>new Worker(new URL('./clouds/bake-worker.js',import.meta.url),{type:'module',name:'air'}),airRows),
-    bakeInWorker(()=>new Worker(new URL('./clouds/bake-worker.js',import.meta.url),{type:'module',name:'grain'}),grainRows)
-  ]).then(([air,levels])=>unpack(joinSky(air,levels)));
 }

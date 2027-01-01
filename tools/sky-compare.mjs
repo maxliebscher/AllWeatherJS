@@ -112,6 +112,7 @@ try {
         const plate = api.moments[name] ?? api.skies[name]
         const weather = api.createWeather({
           preset: { ...api.presets[plate.preset], ...plate.weather }, seed: plate.seed, hour: plate.hour,
+          ambientCover: plate.ambientCover,
           north: plate.north, day: plate.day, season: plate.season, transition: 1.55, timeScale: 6, flashes: false,
           stormFront: front === undefined ? null : api.createStormFront({ seed: plate.seed }),
           cloudscape: plate.cloudscape ?? null, rainbow: name === 'after' ? 1 : plate.rainbow ?? 0

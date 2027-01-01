@@ -138,6 +138,7 @@ function createSimulation(settings=options){
   let seeking=!!settings.front;
   weather=createWeather({preset:start,seed:scene?.seed??2885,hour,north:scene?.north??60,stormFront:front,
     day:scene?.day??236,transition:1.55,season:scene?.season??0,timeScale:6,flashes:!quiet,
+    ambientCover:curated?scene.ambientCover:undefined,
     cloudscape:curated?scene?.cloudscape:null,
     rainbow:curated?(theme==='after'?1:scene?.rainbow??0):0,
     onLightning:flash=>{
@@ -376,6 +377,7 @@ function bind(){
   connect('preset',name=>{
     const phaseChange=frozen!==(name==='snow');
     curated=false;
+    weather.state.ambientCover=undefined;
     if(weather.state.cloudscape)weather.state.cloudscape=null;
     weather.state.rainbow=0;
     weather.set(name,{immediate:!playing});

@@ -1,6 +1,7 @@
 import {Scene} from 'three';
 import {volumeUniforms,cloudShape} from './density.js';
-import {skyLight,cloudLight,solarRadius} from './light.js';
+import {skyLight,cloudLight} from './light.js';
+import {solarRadius,discLimit,bankShadow} from './illumination.js';
 import {shadowLookup,airShafts} from './sunbeams.js';
 import {rainVeil,soakedAir,showerVeil} from './curtain.js';
 import {formField,formSegments} from './form-field.js';
@@ -20,13 +21,42 @@ float groundLimit(float h){
   return h<-.00001?max(0.,heightASL)/-h:1.e7;
 }`;
 
-// The clouds read the air once, at their extinction-weighted mean distance.
-const cloudAir=/*glsl*/`if(trans<.997){
+// Use the extinction-weighted mean distance on both paths. This keeps
+// three-band extinction out of the inner march. Colour is premultiplied.
+const cloudAir=(atmosphere,forms)=>/*glsl*/`if(trans<${atmosphere?'.997':'.99999'}){
+    float distance=distanceSum/(1.-trans);
+    float airShadow=bankShade();
+    // The short cloud shell saves march steps. Only the air path needs
+    // the true chord to the same altitude. Reprojection keeps the original
+    // depth and the ground hit stays a separate geometric edge.
+    if(fairDay>0.&&heightASL<baseHeight${forms?'&&bankWeight>0.':''}){
+      float slopeAir=max(.00001,h);
+      float shortPath=${forms?'bankDistance/bankWeight':'distance'};
+      float level=cloudLevel(shortPath,slopeAir,heightASL);
+      float chord=sheetDistance(slopeAir,baseHeight+layerDepth*clamp(level,0.,1.));
+      float restore=fairDay*(1.-smoothstep(baseHeight-90.,baseHeight,heightASL));
+      float extra=restore*max(0.,chord-shortPath)${forms?'*min(1.,bankWeight/(1.-trans))':''};
+      // The local shadow occupies only its fraction of the longer column.
+      airShadow*=distance/max(.001,distance+extra);
+      distance+=extra;
+    }
+    float cover=smoothstep(.43,.93,cloud);
+    float water=.000086*cover+.00112*bankMist;
+    vec3 veil=horizonColor*vec3(.68,.75,.9);${atmosphere?`
+    colour=mix(veil*(1.-trans),colour,exp(-distance*water));
     float eyeKm=max(.0005,heightASL*.001);
-    float cloudKm=.001*distanceSum/(1.-trans);
+    float cloudKm=.001*distance;
+    float above=smoothstep(.5,1.2,eyeKm);
     vec3 front=airGlow(eyeKm,h,dot(solarDir,skyAxis),sunCos,0.,cloudKm,10);
-    front=airUnderDeck(front,.85*smoothstep(.5,.96,cloud),smoothstep(.5,1.2,eyeKm));
-    colour=colour*airPass(eyeKm,h,cloudKm)+front*(1.-trans);
+    front=airUnderDeck(front,.85*smoothstep(.5,.96,cloud),above);
+    vec3 passAir=airPass(eyeKm,h,cloudKm);
+    // Air in shadow sees the diffuse field. Solar in-scattering
+    // vanishes at night, but the moonlit air remains.
+    front=mix(front,skyDiffuse*(1.-passAir),airShadow);
+    front+=nightAir(h,above)*(1.-passAir);
+    colour=colour*passAir+front*(1.-trans);`:`
+    vec3 source=mix(mix(sky,skyDiffuse,airShadow),veil,cover);
+    colour=mix(source*(1.-trans),colour,exp(-distance*(clearLoss+water)));`}
   }
   `;
 
@@ -43,10 +73,11 @@ const stormShade=/*glsl*/`if(stormTiming.y>0.){
 
 // The ordinary bank is 478 m deep. Equal steps move with the jitter on the
 // whole ray, so that the history can average them.
-const ordinaryMarch=(layered,atmosphere,panorama)=>/*glsl*/`if(span>0.){
+const ordinaryMarch=(layered,panorama)=>/*glsl*/`if(span>0.){
     float slope=dot(skyAxis,sunDir);
     float front=smoothstep(.43,.93,cloud);
-    float sunGain=(1.-.63*front)*(.92+.18*slope)*lightMix.x;
+    float sunGain=1.-.63*front;
+    vec4 phaseLight=cloudPhase(mu);
     float stepSize=span/float(steps);
     float distance=bounds.x+stepSize*(.054+.892*n);
     // At a grazing angle a step spans a long slanted segment. Keep
@@ -71,10 +102,8 @@ const ordinaryMarch=(layered,atmosphere,panorama)=>/*glsl*/`if(span>0.){
         ${layered?`// Reuse the measured column at low quality. A single
         // density sample on the frayed underside can miss a solid roof.
         if(lightSteps<4)ceiling=max(ceiling,strata.z*.88*smoothstep(.7,4.,lightDepth));`:''}
-        vec3 radiance=lightCloud(lightDepth,density,y,mu,front,sunGain,ceiling);
+        vec3 radiance=lightCloud(lightDepth,density,y,phaseLight,front,sunGain,ceiling);
         ${stormShade}
-        float air=exp(-distance*(${atmosphere?'.000086*front+.00112*haze':'.000059+.000086*front+.00112*haze+.000056*(1.-smoothstep(.023,.16,h))'}));
-        radiance=mix(horizonColor*vec3(.58,.68,.87),radiance,air);
         colour+=trans*mass*radiance;
         distanceSum+=trans*mass*distance;
         trans*=1.-mass;
@@ -105,8 +134,8 @@ ${volume??volumeUniforms(layered,raised)}
 ${cloudShape(layered,raised)}
 ${formField(forms)}
 ${skyLight(atmosphere,layered)}
-${forms?(network?formPhase+network:formOptics)+formColour(atmosphere,layered):raised?cloudLobes:''}
-${cloudLight(layered,atmosphere,raised)}
+${forms?(network?formPhase+network:formOptics)+formColour(atmosphere,layered):cloudLobes}
+${cloudLight(layered,raised)}
 ${curtain}
 ${layered?showerVeil:''}
 ${shadow}
@@ -176,10 +205,14 @@ float sunlight(vec3 p,float h,float solarRise,float density){
     float mass=cloudDensity(p+sunDir*${forms?'(entry+probe)':'probe'},y,float(i)*lodStep+lod,${raised?'i==0':'i<2'}&&lightSteps>3);
     tau+=mass*(d*stride.z+stride.w${layered&&raised?'+extra':''});
     ${layered&&raised?'extra=0.;':''}
-    if(tau>126.)break;
+    if(tau>${bankShadow.stop}.)break;
     d=stride.x*d+stride.y;
   }
-  return .060*tau;
+  // A ray just short of the cutoff picks up one more long interval.
+  // Make both paths converge before the exit. At the cutoff direct
+  // light is spent but the broadest order still transmits almost half.
+  float opaque=fairDay*smoothstep(${bankShadow.stop/2}.,${bankShadow.stop}.,tau);
+  return mix(${bankShadow.extinction}*tau,1./${bankShadow.broad},opaque);
 }
 ${raised?`// Uniform steps in reciprocal distance keep the first kilometres
 // stable on a long horizon ray. The metric width of a cell grows
@@ -190,17 +223,22 @@ float projectedStride(float depth,float unit){
 }`:''}
 vec4 trace(vec3 ray){
   float h=dot(skyAxis,ray),mu=dot(sunDir,ray),sunCos=dot(solarDir,ray);
-  ${atmosphere||forms?'':`if(mode==0&&h<-.075&&heightASL<baseHeight-90.${layered?'&&showerCell.z<=0.':''})return vec4(horizonColor,12000.);`}
-  vec3 bounds=cloudRange(heightASL,h,groundLimit(h));
   float halfPixel=pixelSize.y*${panorama?'1.570796327':'tanFov*1.4'};
+  ${atmosphere||forms?'':`if(mode==0&&h< -halfPixel&&heightASL<baseHeight-90.${layered?'&&showerCell.z<=0.':''})return vec4(horizonColor,12000.);`}
+  vec3 bounds=cloudRange(heightASL,h,groundLimit(h));${atmosphere?`
+  // The shortened cloud shell must not project over the real planet.
+  if(h<0.&&heightASL<baseHeight&&airEnd(max(.0005,heightASL*.001),h).y>.5)bounds.y=bounds.x;`:''}
   vec3 sky=skyLight(ray,h,sunCos,halfPixel);
   ${layered?raised?`mat4 sheets=upperSky(sky,ray,h,sunCos,halfPixel);
   sky=sheets[0].rgb;`:
-    'if(h>0.)sky=upperSky(sky,ray,h,sunCos,halfPixel)[0].rgb;':`float iceAt=sheetDistance(h,1550.);
-  vec4 ice=highIce(ray,${raised?'abs(h)':'h'},iceAt);
+    'if(h>0.)sky=upperSky(sky,ray,h,sunCos,halfPixel)[0].rgb;':`float iceAt=sheetDistance(h,sheetHeights.y);
+  vec4 ice=highIce(ray,${raised?'abs(h)':'h'},iceAt,sunCos,sky);
   ${forms?'ice.a*=smoothstep(.0,.11,cloud);':''}
   sky=mix(sky,ice.rgb,ice.a);`}
-  float trans=1.,distanceSum=0.;
+  // Light surface mist is confined to the low exponential layer.
+  // Thick fog and the night veil can also fill the whole bank.
+  float bankMist=haze*max(night,smoothstep(.06,.38,haze));
+  float trans=1.,distanceSum=0.;${forms?'\n  float bankWeight=0.,bankDistance=0.;':''}
   vec3 colour=vec3(0.);
   float span=bounds.y-bounds.x;
   vec2 texel=${panorama?'vec2(min(uvSky.x,1.-uvSky.x),stripe.x+uvSky.y*stripe.y)/pixelSize':'gl_FragCoord.xy'};
@@ -225,13 +263,9 @@ vec4 trace(vec3 ray){
   ${raised?`if(${forms?'groundLimit(h)>0.':'span>0.&&(cloud>0.||stormTiming.y>0.||vortexDisc.w>0.)'}){
     float slope=dot(skyAxis,sunDir);
     float front=smoothstep(.43,.93,cloud);
-    float sunGain=(1.-.63*front)*(.92+.18*slope)*lightMix.x;
+    float sunGain=1.-.63*front;
     float absorb=cloudExtinction();
-    vec3 phaseLight=cloudPhase(mu);
-    float falloff=${atmosphere?'.000086*front+.00112*haze':'.000059+.000086*front+.00112*haze+.000056*(1.-smoothstep(.023,.16,h))'};
-    // Let distant edges pick up the sky along this ray. Cap the aureole
-    // so the sun cannot turn a whole column of haze into a second disc.
-    vec3 veilTint=mix(horizonColor*vec3(.68,.75,.9),min(sky,horizonColor*1.4),.48*(1.-front));
+    vec4 phaseLight=cloudPhase(mu);
     // Keep the bank's filter continuous across the sides of each box.
     // A cut spends more samples but should preserve the physical spectrum.
     // Use the continuous footprint of the outer shell, even where an
@@ -337,6 +371,10 @@ vec4 trace(vec3 ray){
         }
         ${forms?'':'if(lightSteps<4)ceiling=density;'}
         ${forms?`float fraction=formDensity/density;
+        // Placed volumes already use real distances.
+        float bankMass=trans*mass*(1.-fraction);
+        bankWeight+=bankMass;
+        bankDistance+=bankMass*distance;
         if(!inBank)ceiling=0.;
         ceiling=clamp(ceiling,0.,1.);`:''}
         ${layered?`// Reuse the measured column at low quality. A single
@@ -356,7 +394,6 @@ vec4 trace(vec3 ray){
           radiance=radiance*sheet.a+sheet.rgb;
         }`:forms?'if(distance>iceAt)radiance=mix(radiance,ice.rgb,ice.a);':''}
         ${stormShade}
-        radiance=mix(veilTint,radiance,exp(-distance*falloff));
         colour+=trans*mass*radiance;
         distanceSum+=trans*mass*distance;
         trans*=1.-mass;
@@ -372,11 +409,11 @@ vec4 trace(vec3 ray){
       }`}
     }
     ${forms?'}':''}
-  }`:ordinaryMarch(layered,atmosphere,panorama)}
+  }`:ordinaryMarch(layered,panorama)}
   ${forms||!raised?'':layered?`// The entire ordinary bank lies below the sheets.
-  if(heightASL>1050.*layerScale&&h<0.)colour=colour*sheets[2].a+sheets[2].rgb*(1.-trans);`:
-    'if(heightASL>1550.&&h<0.)colour=mix(colour,ice.rgb*(1.-trans),ice.a);'}
-  ${atmosphere?cloudAir:''}colour+=sky*trans;
+  if(heightASL>sheetHeights.x&&h<0.)colour=colour*sheets[2].a+sheets[2].rgb*(1.-trans);`:
+    'if(heightASL>sheetHeights.y&&h<0.)colour=mix(colour,ice.rgb*(1.-trans),ice.a);'}
+  ${cloudAir(atmosphere,forms)}colour+=sky*trans;
   ${forms?`// Shreds blur the disc before thicker cloud leaves only its glow.
   // A wider image of the same light is dimmer.
   float smear=.0105*(1.-smoothstep(.45,.98,trans));
@@ -384,14 +421,20 @@ vec4 trace(vec3 ray){
   float disk=glint(sunCos,${solarRadius},max(.00053,halfPixel)+smear);`:
   `float seen=smoothstep(.011,.09,trans);
   float disk=glint(sunCos,${solarRadius},max(.00053,halfPixel));`}
-  vec3 core=mix(beamColour(),vec3(1.,.945,.755),.53);
-  colour+=core*disk*sunPower()*21.*trans*seen${layered?'*exp(-5.3*midCover)':''};
+  vec3 core=beamColour();
+  colour+=core*disk*sunPower()*${discLimit}.*trans*seen${layered?'*exp(-5.3*midCover)':''};
   ${layered?'if(showerCell.z<=0.)':''}colour=showerLight(colour,ray,h,sunCos,bounds.x,trans);
-  if(heightASL<baseHeight&&span>0.){
+  // The unbroken solar column is already in the sky integral.
+  if(heightASL<baseHeight&&span>0.&&cloud>.06){
     float roof=${layered?'distanceSum+trans*bounds.y':'bounds.x'};
-    colour+=sunWindow(origin,ray,roof,mu);
+    // Ordinary open sky already includes direct aerosol scattering.
+    // The localised shaft model also traces beams through dry slots.
+    float receiver=cloudPath>0.?1.:1.-trans;
+    if(receiver>.001)colour+=sunWindow(origin,ray,roof,mu)*smoothstep(.06,.42,cloud)*receiver;
   }
-  float aerial=(1.-smoothstep(-.046,.044,h))*(1.-smoothstep(baseHeight-90.,baseHeight,heightASL))${atmosphere?'*smoothstep(.5,.96,cloud)':''};
+  // A ground hit is a geometric edge. The height-aware solver already
+  // stops at the planet. Filter the flat fallback over one pixel only.
+  float aerial=${atmosphere?'0.':'(1.-smoothstep(-halfPixel,halfPixel,h))*(1.-smoothstep(baseHeight-90.,baseHeight,heightASL))'};
   ${forms?'aerial*=trans;':''}
   // The storm is viewed through the same low, wet valley as the distant
   // terrain. Integrate two exponential layers up to open sky. At grazing
@@ -402,7 +445,7 @@ vec4 trace(vec3 ray){
   float lowAir=wetColumn*inversesqrt(max(h,0.)*max(h,0.)+.0032)
     +fogColumn*inversesqrt(max(h,0.)*max(h,0.)+.00026);
   aerial=1.-(1.-aerial)*exp(-lowAir);
-  colour=mix(colour,horizonColor,max(aerial,haze*.71));
+  colour=mix(colour,horizonColor,max(aerial,bankMist*.71));
   float droplets=1.;
   ${layered?`if(showerCell.z>0.){
     float reach=min(bounds.x*1.35,distanceSum+trans*12000.);
@@ -502,12 +545,20 @@ export function createCloudPass(scene,makePass,uniforms,source,name){
   const variants=[],compiled=[];
   let current;
   const indexOf=(layered,forms,attenuated,calm,raised)=>forms*16+(raised?8:0)+(calm?4:0)+(layered?2:0)+(attenuated?1:0);
+  function describe(layered,forms,attenuated,calm,raised){
+    const pass=name+(layered?'Layers':'')+(forms?'Forms'+forms:raised?'Raised':'')+(attenuated?'Attenuated':'')+(calm?'Calm':'');
+    return {pass,source:source(layered,forms,attenuated,calm,raised)};
+  }
   function passFor(layered,forms,attenuated,calm,raised){
-    const variant=name+(layered?'Layers':'')+(forms?'Forms'+forms:raised?'Raised':'')+(attenuated?'Attenuated':'')+(calm?'Calm':'');
-    return variants[indexOf(layered,forms,attenuated,calm,raised)]??=
-      makePass(uniforms,source(layered,forms,attenuated,calm,raised),quadShader,variant);
+    const i=indexOf(layered,forms,attenuated,calm,raised);
+    if(!variants[i]){
+      const stage=describe(layered,forms,attenuated,calm,raised);
+      variants[i]=makePass(uniforms,stage.source,quadShader,stage.pass);
+    }
+    return variants[i];
   }
   return {
+    describe,
     // Hand a variant to the driver ahead of its first use. The compile
     // callback receives a scene of its own.
     compile(layered,forms,attenuated,calm,compile,raised=forms>0){

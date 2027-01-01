@@ -54,7 +54,7 @@ function amount(dt,previous,goal,wets,dries){
 export function createWeather({
   preset='fair',hour=17+40/60,day=225,latitude=39,north=0,season=0,
   direction=249,seed=0,timeScale=1,forecastEvery=0,localRain=false,
-  transition=3,flashes=true,onLightning,stormFront=null,rainbow=0,cloudscape=null
+  transition=3,flashes=true,onLightning,stormFront=null,rainbow=0,cloudscape=null,ambientCover
 }={}){
   if(![hour,day,latitude,north,season,direction,seed,timeScale,forecastEvery,transition,rainbow].every(Number.isFinite)||
     Math.abs(latitude)>90||!Number.isInteger(season)||season<0||season>3||
@@ -81,6 +81,10 @@ export function createWeather({
     passage:null,strike:null,front:goal.rain,charge:0,flash:{id:0,x:0,y:0,z:0,time:-2,strength:0},
     wetness:goal.rain,leafWater:goal.rain,fabric:goal.rain,snowCover:goal.snow
   };
+  if(ambientCover!==undefined){
+    if(!Number.isFinite(ambientCover)||ambientCover<0||ambientCover>1)throw new RangeError('Expected ambientCover from 0 to 1');
+    s.ambientCover=ambientCover;
+  }
   if(cloudscape!=null)s.cloudscape=prepareCloudscape(cloudscape,s.flow);
   function wind(){
     s.wind=clamp(s.speed/7.5,0,2);

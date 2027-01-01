@@ -46,20 +46,22 @@ vec2 formIndirect(vec4 physical,vec4 light,float cosine,float elevation,float up
 
 export function formColour(atmosphere,layered){
   return /*glsl*/`
+${atmosphere?'':'uniform float groundAlbedo;'}
 vec3 lightForm(vec3 p,vec4 physical,vec4 light,float mu,float phase,float rise,float h,float sunGain){
   float direct=formDirect(phase,light.x);
   vec2 response=formIndirect(physical,light,mu,rise,h);
   ${atmosphere?`float z=clamp(p.y*.001,0.,80.);
-  vec3 beam=airSunAt(z,rise)*(airGain*.07957747);
-  vec3 diffuse=airSoftAt(z,rise)*airGain+horizonColor*.435;`:`vec3 beam=airSun*.58;
-  vec3 diffuse=horizonColor*.78;`}
+  float solarUp=dot(solarDir,skyAxis);
+  vec3 beam=airSunAt(z,solarUp)*(airGain*.07957747);
+  vec3 diffuse=airSoftAt(z,solarUp)*airGain+skyDiffuse*.5;`:`vec3 beam=cloudBeam;
+  vec3 diffuse=skyDiffuse;`}
   float energy=sunGain${layered?'*exp(-2.36*midCover)':''};
   // Convert the directional term into radiance using the incident
   // beam. The downward-facing surface sees reflected irradiance from
   // the ground as well as the sky through the surrounding cloud.
   float down=smoothstep(.04,.77,-physical.z);
   float exposed=down*(1.-exp(-light.a*.32));
-  vec3 reflected=(beam*(energy*4.*max(0.,rise))+.54*diffuse)*vec3(.19,.132,.068);
+  vec3 reflected=(beam*(energy*4.*max(0.,rise))+.54*diffuse)*groundAlbedo;
   vec3 lit=beam*(energy*(direct+response.x)*.75)+diffuse*(response.y*(1.-.24*exposed));
   lit+=reflected*(.36*exposed);
   vec3 lunar=horizonColor*response.y+vec3(.024,.037,.067)*lightMix.y*(direct+response.x);

@@ -1,5 +1,7 @@
 import * as T from 'three';
+import {inSlices} from './preparation.js';
 import {airTables,earth} from '../weather/atmosphere.js';
+import {optics} from '../weather/optics.js';
 
 // Kilometres. One set of functions for the sky, the clouds and the air in
 // front of the host's geometry. Heights are formed from differences, since
@@ -8,7 +10,8 @@ const [beamW,beamH]=airTables.beam,[bounceW,bounceH]=airTables.bounce;
 const list=a=>a.map(v=>v.toFixed(6)).join(',');
 export const airFunctions=/*glsl*/`
 uniform sampler2D airBeam,airBounce;
-uniform float airGain;
+uniform float airGain,groundAlbedo;
+uniform vec3 aerosolLoss;
 vec2 airCell(vec2 p,vec2 size){
   return (clamp(p,vec2(0.),vec2(1.))*(size-1.)+.5)/size;
 }
@@ -27,7 +30,7 @@ vec3 airSunAt(float z,float mu){
   return smoothstep(-.0046,.0046,mu-edge)*textureLod(airBeam,airCell(p,vec2(${beamW}.,${beamH}.)),0.).rgb;
 }
 vec3 airSoftAt(float z,float mu){
-  vec2 p=vec2(.5+.5*mu,sqrt(clamp(z/${earth.top}.,0.,1.)));
+  vec2 p=vec2(.5+.5*sign(mu)*sqrt(abs(mu)),sqrt(clamp(z/${earth.top}.,0.,1.)));
   return .01*textureLod(airBounce,airCell(p,vec2(${bounceW}.,${bounceH}.)),0.).rgb;
 }
 float airRise(float z,float h,float t){
@@ -36,7 +39,7 @@ float airRise(float z,float h,float t){
   return max(0.,z+k/(sqrt(max(0.,r*r+k))+r));
 }
 vec3 airLoss(float z){
-  return vec3(${list(earth.rayleigh)})*exp(-z*.125)+vec3(${earth.extinction})*exp(-z*.8333333)
+  return vec3(${list(earth.rayleigh)})*exp(-z*.125)+aerosolLoss*exp(-z*.8333333)
     +vec3(${list(earth.ozone)})*max(0.,1.-abs(z-25.)*.0666667);
 }
 // Distance to the ground, or to the top of the atmosphere.
@@ -59,9 +62,9 @@ vec3 airPass(float z,float h,float span){
 // Light scattered towards the eye between two distances on a ray. h, s and
 // mu are the cosines up-view, up-sun and view-sun.
 vec3 airGlow(float z,float h,float s,float mu,float begin,float finish,int count){
-  const float g=.8;
+  const float g=${earth.g};
   float ray=.0596831*(1.+mu*mu);
-  float mie=ray*2.*(1.-g*g)/((2.+g*g)*pow(1.+g*g-2.*g*mu,1.5));
+  float mie=.07957747*(1.-g*g)/pow(1.+g*g-2.*g*mu,1.5);
   float r=${earth.radius}.+z;
   vec3 total=vec3(0.);
   vec3 through=vec3(1.);
@@ -75,10 +78,11 @@ vec3 airGlow(float z,float h,float s,float mu,float begin,float finish,int count
     float y=airRise(z,h,t);
     float sunUp=(r*s+t*mu)/(${earth.radius}.+y);
     vec3 clean=vec3(${list(earth.rayleigh)})*exp(-y*.125);
-    float dust=${earth.aerosol}*exp(-y*.8333333);
-    vec3 loss=airLoss(y);
+    vec3 dust=aerosolLoss*exp(-y*.8333333);
+    vec3 loss=clean+dust+vec3(${list(earth.ozone)})*max(0.,1.-abs(y-25.)*.0666667);
+    dust*=${earth.scatteringAlbedo};
     vec3 kept=exp(-loss*dt);
-    vec3 light=(clean*ray+vec3(dust*mie))*airSunAt(y,sunUp)+(clean+vec3(dust))*airSoftAt(y,sunUp);
+    vec3 light=(clean*ray+dust*mie)*airSunAt(y,sunUp)+(clean+dust)*airSoftAt(y,sunUp);
     total+=through*light*(vec3(1.)-kept)/loss;
     through*=kept;
   }
@@ -98,7 +102,7 @@ vec3 airUnderDeck(vec3 light,float cover,float above){
 // Rec. 709, alpha the mean transmittance. The camera itself is (0,0,0,1).
 export const airVolume=Object.freeze({size:32,slices:24,far:120});
 const {size,slices,far}=airVolume;
-const airFragment=/*glsl*/`
+export const airFragment=/*glsl*/`
 precision highp float;
 varying vec2 uvSky;
 uniform mat4 airUnproject;
@@ -143,22 +147,28 @@ vec3 awAerial(vec3 surface,vec2 screen,float depthMetres){
 }
 `;
 
-function table(data,[width,height],scale){
+function* table(data,[width,height],scale){
   const half=new Uint16Array(data.length);
-  for(let i=0;i<data.length;i++)half[i]=T.DataUtils.toHalfFloat(i%4===3?1:data[i]*scale);
+  for(let i=0;i<data.length;i++){
+    if((i&1023)===0)yield;
+    half[i]=T.DataUtils.toHalfFloat(i%4===3?1:data[i]*scale);
+  }
   const texture=new T.DataTexture(half,width,height,T.RGBAFormat,T.HalfFloatType);
   texture.minFilter=texture.magFilter=T.LinearFilter;
   texture.needsUpdate=true;
   return texture;
 }
 
-export function createAirVolume(tables,{makePass,target:makeTarget,uniforms,vertex}){
-  const beam=table(tables.beam,airTables.beam,1),bounce=table(tables.bounce,airTables.bounce,100);
+export async function createAirVolume(tables,{makePass,target:makeTarget,uniforms,vertex}){
+  const beam=await inSlices(table(tables.beam,airTables.beam,1));
+  const bounce=await inSlices(table(tables.bounce,airTables.bounce,100));
   const target=makeTarget({type:T.HalfFloatType,depthBuffer:false,stencilBuffer:false,
     minFilter:T.LinearFilter,magFilter:T.LinearFilter});
   target.setSize(size*slices,size);
   const unproject=new T.Matrix4(),last=new T.Matrix4(),place=new T.Matrix4(),sun=new T.Vector3(),forward=new T.Vector3();
-  const shared={airBeam:{value:beam},airBounce:{value:bounce},airGain:{value:1}};
+  const profile=optics(tables);
+  const shared={airBeam:{value:beam},airBounce:{value:bounce},airGain:uniforms.airGain,
+    aerosolLoss:{value:new T.Vector3().fromArray(profile.extinction)},groundAlbedo:{value:profile.groundAlbedo}};
   const quad=makePass({...uniforms,...shared,airUnproject:{value:unproject},airForward:{value:forward}},airFragment,vertex,'air');
   const scene=new T.Scene(),view=new T.OrthographicCamera(-1,1,1,-1,0,1);
   scene.add(quad);
