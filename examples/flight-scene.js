@@ -32,6 +32,8 @@ export function createFlight({camera,sky,weather,ground,matte,flash,scene,render
   let active=false,ticket=0,clock=0,storm=0,inside=0,bolt=null,halfAngle=1,compiled=null,swaps=0;
   // A film can place the eye, the light and the discharge itself.
   let direct=null;
+  // Metres by which the film has moved the bank below the placed clouds.
+  const moved={x:0,z:0};
   const exposure=renderer.toneMappingExposure;
   const place=site=>({volume:volumes.get(site.kind),position:site.position,size:site.size,bearing:site.bearing,density:site.density,drift:0,edge:site.edge??0});
   const weights=()=>director.slots.map(slot=>formWeight(slot.fade));
@@ -120,6 +122,10 @@ export function createFlight({camera,sky,weather,ground,matte,flash,scene,render
     if(s.clouds!==clouds||s.speed!==5.5||s.fog!==fog)weather.set({clouds,speed:5.5,fog},{immediate:true});
     if(s.hour!==hour)weather.setHour(hour);
     weather.update(dt);
+    for(const axis of ['x','z']){
+      const to=direct?.bank?.[axis]??0;
+      s.flow[axis]+=to-moved[axis];moved[axis]=to;
+    }
     sunPosition(s.hour,s.day,38,north,s.sun);
 
     const wide=smoothstep(camera.aspect,.55,1.48);

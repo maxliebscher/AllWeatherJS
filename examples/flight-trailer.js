@@ -61,7 +61,8 @@ export const sets=[
   {from:9.8,slots:[pillar,
     {...waves,position:beside(13,7000,2700,450),size:box(8200,2080,2300),bearing:facing(13,-20)},
     {...lens,position:beside(13,9500,-4200,1500),bearing:-20},gate]},
-  {from:20.5,slots:[{...storm,position:{...beside(second,16500,1700,0),y:5410}},
+  // The bank is moved so that no large cloud of it fills the foreground.
+  {from:20.5,bank:{x:-1500,z:-2500},slots:[{...storm,position:{...beside(second,16500,1700,0),y:5410}},
     {...pouches,position:beside(second,4700,-500,1650),size:box(8000,2000,6300)},gate,
     cumulus({...beside(second,11000,-6500,0),y:2500},box(4700,3900,3900),150)]}
 ];
@@ -70,7 +71,7 @@ export const setAt=t=>t<sets[1].from?0:t<sets[2].from?1:2;
 // Flashes in the last part: index of the event and the moment it starts.
 export const flashes=[[23.4,0],[24.9,1],[26.2,4],[27.7,5]];
 // The last stroke reaches the ground and lights the whole scene.
-const finale={...stormEvents[5],x:500,z:3600,y:2100,spread:13,strength:1,reach:9000,light:1.5};
+const finale={...stormEvents[5],x:2800,z:3600,y:2100,spread:13,strength:1,reach:9000,light:1.5};
 // Arrival, distance, direction and strength of the thunder. The sources lie
 // 11 to 15 km away, so these strokes fell more than half a minute earlier.
 export const thunder=[[20.6,15000,-.4,.9],[24.5,13500,-.2,1],[28.6,11500,-.1,1]];
@@ -88,7 +89,7 @@ export function at(t,k=setAt(t)){
   let hit=flashes[0];
   for(const flash of flashes)if(t>=flash[0]-.116)hit=flash;
   const index=hit[1],age=t<flashes[0][0]-.116?2.4:t-hit[0];
-  return {set:k,direct:{slots:true,eye:{x,y,z,yaw:ahead.yaw,pitch,roll,boost:0,speed:speed(t)},light,fov:56,exposure:1,
+  return {set:k,direct:{slots:true,bank:sets[k].bank,eye:{x,y,z,yaw:ahead.yaw,pitch,roll,boost:0,speed:speed(t)},light,fov:56,exposure:1,
     strike:{index,lap:0,age,...index===5&&{event:finale}},weights:[1,1,1,1].map(formWeight)}};
 }
 export {stormEvents,storm};
