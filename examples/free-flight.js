@@ -179,7 +179,7 @@ export const flightLights={
   midday:{hour:12.4,north:10,storm:0},
   afternoon:{hour:16.55,north:10,storm:0},
   dusk:{hour:18.95,north:-8,storm:0},
-  storm:{hour:19.56,north:-8,storm:1}
+  storm:{hour:19.38,north:-8,storm:1}
 };
 export function createLight(name='afternoon'){
   const now={...flightLights[name]},from={...now},to={...now};
