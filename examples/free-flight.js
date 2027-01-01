@@ -69,8 +69,12 @@ export function createPilot({groundAt=()=>0,area=world}={}){
     const pull=ramp(out,area.edge,area.edge+area.margin);
     if(pull>0){
       const home=turnTo(s.aimYaw,Math.atan2(ox,oz));
+      // One calm curve of 12 degrees per second, tighter only at high speed.
       // Inside about 70 degrees of home the pilot has the stick again.
-      if(Math.abs(home)>1.2)aim(Math.sign(home)*(1.15*pull+.1)*dt,0);
+      const calm=.21*Math.max(1,s.speed/420)*pull;
+      const against=turn*home<0?.85*Math.abs(turn)*pull:0;
+      const late=ramp(out,area.edge+area.margin,area.edge+1.6*area.margin);
+      aim(Math.sign(home)*(calm+against+late)*ramp(Math.abs(home),1.1,1.5)*dt,0);
     }
     // Terrain: the steepest path to a clear point ahead, never lower.
     const across=Math.max(40,s.speed*Math.cos(s.pitch));
