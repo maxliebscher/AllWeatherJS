@@ -148,8 +148,9 @@ export function createFlight({camera,sky,weather,ground,matte,flash,scene,render
       if(swap)change(swap);
     }
     sky.fadeCloudForms(direct?.weights??weights(),relief);
-    sky.setMotionFilter(close);
     strike(dt);
+    // A flash outdates the accumulated picture. Smooth the single frame.
+    sky.setMotionFilter(Math.max(close,Math.min(1,2*s.charge)));
 
     ground.mesh.position.set(world.centre.x,0,world.centre.z);
     // Above the foot of the bank the trace blends cloud over the land. Below

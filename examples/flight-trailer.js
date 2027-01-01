@@ -64,7 +64,7 @@ const glance=[t=>key(t,[0,.1],[4,.12],[7,.2],[9,0]),t=>key(t,[11,0],[13.3,0],[14
 // Flashes in the last part: index of the event and the moment it starts.
 export const flashes=[[22.6,0],[23.9,1],[25.1,4],[26.9,5]];
 // The last stroke reaches the ground and lights the whole scene.
-const finale={...stormEvents[5],x:500,z:3600,y:2100,spread:13,strength:1,reach:9000,light:1.8};
+const finale={...stormEvents[5],x:500,z:3600,y:2100,spread:13,strength:1,reach:9000,light:1.5};
 // Arrival, distance, direction and strength of the thunder. The sources lie
 // 11 to 15 km away, so these strokes fell more than half a minute earlier.
 export const thunder=[[19.4,15000,-.4,.9],[23.4,13500,-.2,1],[27.4,11500,-.1,1]];
