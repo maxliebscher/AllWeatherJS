@@ -245,9 +245,10 @@ async function receiver(sky,native,terrain,flash,matte,land){
     twin.position.copy(mesh.position);
     lens.copy(camera,false);lens.near=2;
     lens.updateProjectionMatrix();
+    const old=[renderer.getRenderTarget(),renderer.getActiveCubeFace(),renderer.getActiveMipmapLevel()];
     renderer.setRenderTarget(land.target);
     renderer.render(alone,lens);
-    renderer.setRenderTarget(null);
+    renderer.setRenderTarget(...old);
     land.grid.value.set(size.x,size.y,native?1:0);
   }
   return {measure,ruler,mesh,beam,fill,map,sun,mask,range,reach,wind,time,gusts,lake,mirror:mirror.value};
