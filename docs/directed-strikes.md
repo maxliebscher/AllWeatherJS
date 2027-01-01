@@ -114,7 +114,7 @@ Keep your lights in the scene with zero intensity between strikes. Adding or rem
 - The sky reuses its previous image. Call `sky.invalidateHistory()` before `sky.update(state)` when pictures must not depend on each other.
 - `weather.update(dt)` integrates over time. For direct jumps, derive the state from a fixed record, as the example does.
 - Passing a new state object to `squall.advect(state, seconds)` restarts the drift. With constant wind this gives the position at `seconds` directly.
-- Render into a half-float target and reduce it yourself. Thousands of blended rain streaks on a multisampled canvas differed by one 8-bit step between identical draws on the GPU tested.
+- For repeatable frames, render to a half-float target and downsample it yourself because blended rain streaks can vary between draws on a multisampled canvas.
 
 ## Limits
 

@@ -2,6 +2,7 @@ import {Vector2,Vector3,Vector4,Color} from 'three';
 import {writeStormUniforms} from './storm-front.js';
 import {prepareSky,prepareAtmosphere,restoreSky,checkAtmosphere} from './prepare.js';
 import {createVolumeSky} from './clouds/sky.js';
+import {terrainMatte} from './clouds/march.js';
 import {airRadius,cloudBase,cloudDepth} from './clouds/density.js';
 import {earth,optics,summer} from './weather/optics.js';
 import {middleLevel,iceLevel} from './weather/cloudscape.js';
@@ -102,7 +103,7 @@ function transfer(u,s,c,profile){
 
 export async function createWeatherSky({scene,renderer,camera,quality='medium',fields,atmosphere=false,
   turbidity=atmosphere?.turbidity??fields?.turbidity,groundAlbedo=atmosphere?.groundAlbedo??fields?.groundAlbedo,
-  cloudForms=[],cloudFormLighting='analytic',settle=0,staged=false}={}){
+  cloudForms=[],cloudFormLighting='analytic',settle=0,staged=false,[terrainMatte]:terrain}={}){
   if(!scene?.isScene||!perspective(camera)||!(renderer?.isWebGLRenderer||renderer?.isWebGPURenderer)){
     throw new TypeError('Expected a Scene, PerspectiveCamera and a Three.js renderer');
   }
@@ -133,7 +134,9 @@ export async function createWeatherSky({scene,renderer,camera,quality='medium',f
   fields=fields==null?await prepareSky(profile):await restoreSky(fields,profile);
   const tables=atmosphere===true?await prepareAtmosphere(profile):atmosphere||null;
   const network=cloudFormLighting==='neural'?(await import('./clouds/form-network.js')).formNetwork:'';
-  let rig=await createVolumeSky(scene,camera,renderer,skyInputs(),fields,backend,tables,forms,network,settle,staged===true);
+  const inputs=skyInputs();
+  if(terrain)inputs.terrain={value:terrain};
+  let rig=await createVolumeSky(scene,camera,renderer,inputs,fields,backend,tables,forms,network,settle,staged===true);
   let finalStats,formation=null,ambientCover;
   return {
     sky:rig.sky,

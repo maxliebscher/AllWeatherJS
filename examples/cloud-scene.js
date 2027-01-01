@@ -5,8 +5,9 @@ import {createWeather,createWeatherSky,prepareSky,prepareAtmosphere,prepareCloud
 import {prepareCloudscape} from '../src/weather/cloudscape.js';
 import {inSlices,nextTask} from '../src/clouds/preparation.js';
 import {latticeRows} from '../src/clouds/noise.js';
+import {terrainMatte,terrainProfile,terrainRange} from '../src/clouds/march.js';
 
-import {studies,lightView,resetView} from './cloud-views.js';
+import {studies,lightView,resetView,viewTilt,orbitFrame} from './cloud-views.js';
 import {towerGrowth,flightTower} from './cloud-flight.js';
 import {createMeadow,fieldLight,strikeAt} from './cloud-meadow.js';
 export {studies};
@@ -110,8 +111,12 @@ function* valleyRows(){
   return {geometry,pixels};
 }
 
-async function receiver(sky,native,terrain,flash){
+async function receiver(sky,native,terrain,flash,matte){
   const {geometry,pixels}=await terrain;
+  const {near,clear,inner,outer,ridgeStart,ridgeEnd,fadeStart,fadeEnd}=terrainProfile;
+  // Fade out the last fraction of a percent, leaving room for half-float
+  // rounding at clear depth. A wide sky tap can cross the valley boundary.
+  const clearStart=clear-100,clearEnd=clear-16;
   const map=new T.DataTexture(pixels,512,512);
   map.wrapS=map.wrapT=T.RepeatWrapping;
   map.magFilter=T.LinearFilter;map.minFilter=T.LinearMipmapLinearFilter;
@@ -122,7 +127,7 @@ async function receiver(sky,native,terrain,flash){
   const wind={value:new T.Vector2()},time={value:0},gusts={value:0};
   let material;
   if(native){
-    const [{MeshBasicNodeMaterial},{uniform,texture,attribute,normalWorld,positionLocal,positionWorld,vec2,screenUV,smoothstep,mix},
+    const [{MeshBasicNodeMaterial},{uniform,texture,attribute,normalWorld,positionLocal,positionWorld,cameraPosition,vec2,screenUV,smoothstep,mix},
       {createCloudShadow},{createAirPerspective}]=await Promise.all([
       import('three/webgpu'),import('three/tsl'),import('../src/gpu/shadow.js'),import('../src/gpu/air.js')]);
     material=new MeshBasicNodeMaterial();
@@ -132,36 +137,57 @@ async function receiver(sky,native,terrain,flash){
     const {gustAt,strikeLight}=await fieldLight({map,wind,time,flash});
     const waves=mix(1,gustAt(positionLocal.xz).mul(.62).add(.7),uniform(0).onRenderUpdate(()=>gusts.value));
     const light=uniform(fill).add(uniform(beam).mul(slope).mul(shadow().oneMinus())).mul(waves).add(strikeLight(positionWorld,normalWorld));
-    material.colorNode=air(texture(map).rgb.mul(attribute('color','vec3')).mul(light));
+    const land=air(texture(map).rgb.mul(attribute('color','vec3')).mul(light));
     const cloud=texture(sky.reflection.skyTexture.value);
     const above=uniform(0).onRenderUpdate(()=>{
       cloud.value=sky.reflection.skyTexture.value;
       return mask.value;
     });
-    const distance=cloud.sample(vec2(screenUV.x,screenUV.y.oneMinus())).level(0).a;
-    const ridges=smoothstep(24000,46000,positionLocal.xz.length()).oneMinus();
-    material.opacityNode=mix(1,smoothstep(3500,11200,distance.div(uniform(1).onRenderUpdate(()=>range.value))).mul(ridges),above);
+    const layer=cloud.sample(vec2(screenUV.x,screenUV.y.oneMinus())).level(0);
+    const scale=uniform(1).onRenderUpdate(()=>range.value),plane=uniform(matte);
+    const dir=positionWorld.sub(cameraPosition);
+    const radius=plane.xy.add(dir.xz.mul(plane.w.div(dir.y.negate().max(.00001)))).length();
+    const distance=layer.a.div(scale);
+    const covered=smoothstep(inner,outer,radius).oneMinus().mul(plane.z).mul(dir.y.lessThan(0).select(1,0));
+    const cover=covered.mul(smoothstep(clearStart,clearEnd,distance).oneMinus());
+    const through=distance.sub(near).div(clear-near).clamp(0,1);
+    const ridges=smoothstep(ridgeStart,ridgeEnd,positionLocal.xz.length()).oneMinus();
+    const fade=smoothstep(fadeStart,fadeEnd,distance).mul(ridges);
+    // At full cover the result is cloud light + transmission * land. In
+    // the transition divide out the opacity applied by normal blending.
+    const opacity=mix(1,mix(fade,1,cover),above);
+    material.opacityNode=opacity;
+    material.colorNode=mix(land,layer.rgb.add(land.mul(through)),above.mul(cover).div(opacity.max(.00001)));
   }else{
     material=new T.MeshBasicMaterial({vertexColors:true,map});
     material.onBeforeCompile=shader=>{
       Object.assign(shader.uniforms,sky.shadowUniforms,sky.airUniforms,{beam:{value:beam},fill:{value:fill},sun:{value:sun},
-        skyDepth:sky.reflection.skyTexture,above:mask,range,
+        skyLayer:sky.reflection.skyTexture,terrain:{value:matte},above:mask,range,
         strikePlace:{value:flash.position},strikeColour:{value:flash.color},strikeReach:reach});
       const varyings='varying vec3 groundPoint,groundNormal; varying vec4 groundClip; varying float ridgeRange;\n';
       shader.vertexShader=varyings+shader.vertexShader.replace(
         '#include <begin_vertex>','#include <begin_vertex>\n groundPoint=(modelMatrix*vec4(position,1.)).xyz;'+
         'groundNormal=mat3(modelMatrix)*normal;groundClip=projectionMatrix*viewMatrix*vec4(groundPoint,1.);'+
         'ridgeRange=length(position.xz);');
-      shader.fragmentShader=varyings+'uniform vec3 beam,fill,sun,strikePlace,strikeColour;uniform float strikeReach;uniform sampler2D skyDepth;uniform float above,range;\n'+
-        shadowLookup+airPerspective+shader.fragmentShader.replace(
+      shader.fragmentShader=varyings+'uniform vec3 beam,fill,sun,strikePlace,strikeColour;uniform float strikeReach;uniform sampler2D skyLayer;uniform float above,range;\n'+
+        shadowLookup+airPerspective+terrainRange+shader.fragmentShader.replace(
         '#include <color_fragment>','#include <color_fragment>\n vec3 up=normalize(groundNormal),leg=strikePlace-groundPoint;'+
         'float facing=max(0.,.2+.8*dot(up,normalize(leg)));'+
         'vec3 strike=strikeColour*(facing/(1.+dot(leg,leg)/(strikeReach*strikeReach))+.05);'+
         'diffuseColor.rgb*=fill+beam*max(0.,dot(up,sun))*(1.-cloudShadow(groundPoint))+strike;'+
         'vec2 screen=.5+.5*groundClip.xy/groundClip.w;'+
         'diffuseColor.rgb=awAerial(diffuseColor.rgb,screen,groundClip.w);'+
-        'float ridges=1.-smoothstep(24000.,46000.,ridgeRange);'+
-        'diffuseColor.a*=mix(1.,ridges*smoothstep(3500.,11200.,texture2D(skyDepth,screen).a/range),above);');
+        /*glsl*/`
+        vec4 layer=texture2D(skyLayer,screen);
+        float distanceM=layer.a/range;
+        float covered=valleyCover(valleyRadius(groundPoint-cameraPosition));
+        float cover=covered*(1.-smoothstep(${clearStart}.,${clearEnd}.,distanceM));
+        float through=clamp((distanceM-${near}.)/${clear-near}.,0.,1.);
+        float ridges=1.-smoothstep(${ridgeStart}.,${ridgeEnd}.,ridgeRange);
+        float fade=ridges*smoothstep(${fadeStart}.,${fadeEnd}.,distanceM);
+        float groundAlpha=mix(1.,mix(fade,1.,cover),above);
+        diffuseColor.rgb=mix(diffuseColor.rgb,layer.rgb+diffuseColor.rgb*through,above*cover/max(.00001,groundAlpha));
+        diffuseColor.a*=groundAlpha;`);
     };
   }
   material.transparent=true;
@@ -182,7 +208,8 @@ export async function createCloudStudy(renderer,quality='medium',cloudFormLighti
   const terrain=inSlices(valleyRows(),report);
   const [fields,atmosphere]=await Promise.all([prepareSky(),prepareAtmosphere()]);
   await nextTask();
-  const sky=await createWeatherSky({renderer,scene,camera,quality,fields,atmosphere,cloudFormLighting,settle:16,staged:true});
+  const matte=new T.Vector4(0,1,0,0);
+  const sky=await createWeatherSky({renderer,scene,camera,quality,fields,atmosphere,cloudFormLighting,settle:16,staged:true,[terrainMatte]:matte});
   // The clear sky, its layers and three forms make a much smaller shader
   // without rain and lightning. The driver starts on the opening view now,
   // while this thread still builds the valley and the light in the clouds.
@@ -194,7 +221,7 @@ export async function createCloudStudy(renderer,quality='medium',cloudFormLighti
   const isolated=Object.create(weather.state,{cloudscape:{value:null}});
   const flash={position:new T.Vector3(),color:new T.Color(0,0,0),reach:420};
   const native=!!renderer.isWebGPURenderer;
-  const ground=await receiver(sky,native,terrain,flash);
+  const ground=await receiver(sky,native,terrain,flash,matte);
   scene.add(ground.mesh);
   const meadow=await createMeadow({native,map:ground.map,fill:ground.fill,flash});
   scene.add(meadow.mesh);
@@ -265,10 +292,12 @@ export async function createCloudStudy(renderer,quality='medium',cloudFormLighti
     camera.fov=T.MathUtils.clamp((74-14*T.MathUtils.smoothstep(camera.aspect,.55,1.48))*view.zoom,24,93);
     camera.updateProjectionMatrix();
     camera.position.set(6*view.flight,1.65+2.2*view.flight,-46*view.flight);
-    look.set(-Math.sin(view.yaw),Math.tan(T.MathUtils.clamp(view.rise,-1.4,1.4)),-Math.cos(view.yaw)).add(camera.position);
+    const tilt=viewTilt(view,T.MathUtils.clamp(view.rise,-1.4,1.4),camera.fov);
+    look.set(-Math.sin(view.yaw),Math.tan(tilt),-Math.cos(view.yaw)).add(camera.position);
     camera.lookAt(look);
     ground.mesh.position.set(0,0,0);
     ground.mask.value=0;ground.range.value=1;
+    matte.z=0;
     ground.sun.copy(s.sun);
     ground.beam.copy(s.tint).multiplyScalar(1.5*s.sunlight);
     ground.fill.setRGB(.33,.42,.32).multiplyScalar(s.daylight).add(s.horizon);
@@ -313,17 +342,15 @@ export async function createCloudStudy(renderer,quality='medium',cloudFormLighti
         growth=next;
       }
     }
-    const narrow=T.MathUtils.smoothstep(camera.aspect,.55,1.48);
+    const {narrow,fov:orbitFov,distance,ceiling}=orbitFrame(kind,camera.aspect,zoom);
     // A tall viewport starts on the near tower. Ease out to pick up
     // the storm as the camera clears the gap.
     const portrait=1-T.MathUtils.smoothstep(camera.aspect,.5,1.05);
     const reveal=T.MathUtils.smoothstep(flight,.24,.68);
     const field=67-19*narrow+5*T.MathUtils.smoothstep(flight,.35,.91)+portrait*(5+14*reveal);
-    const fov=kind==='landscape'&&!view.shadow?T.MathUtils.clamp(field*zoom,22,93):67-28*narrow;
+    const fov=kind==='landscape'&&!view.shadow?T.MathUtils.clamp(field*zoom,22,93):orbitFov;
     if(camera.fov!==fov){camera.fov=fov;camera.updateProjectionMatrix()}
-    const frame=Math.max(height/.82,width/(camera.aspect*(.91-.19*narrow)));
-    const distance=zoom*(frame/(2*Math.tan(camera.fov*Math.PI/360))+.13*depth);
-    const pitch=Math.min(rise,Math.asin(Math.min(1,(centre.y-150)/distance)));
+    const pitch=Math.min(rise,ceiling);
     eye.set(Math.sin(yaw)*Math.cos(pitch),-Math.sin(pitch),Math.cos(yaw)*Math.cos(pitch));
     if(view.shadow){
       const offset=centre.y/Math.max(.03,s.sun.y);
@@ -337,7 +364,7 @@ export async function createCloudStudy(renderer,quality='medium',cloudFormLighti
       climb.getPoint(flight,camera.position);
       attitude.getPoint(flight,angles);
       const heading=yaw+angles.x+portrait*(-.33+.435*reveal);
-      const tilt=T.MathUtils.clamp(rise+angles.y-studies.landscape.rise+portrait*.073,-1.47,1.47);
+      const tilt=viewTilt(view,T.MathUtils.clamp(rise+angles.y-studies.landscape.rise+portrait*.073,-1.47,1.47),fov);
       look.set(-Math.sin(heading),Math.tan(tilt),-Math.cos(heading)).add(camera.position);
     }else{
       // Keep looking through the cloud after the camera passes the centre.
@@ -356,7 +383,7 @@ export async function createCloudStudy(renderer,quality='medium',cloudFormLighti
       camera.position.z+=margin*Math.tanh((s.flow.z-follow.z)/(.24*width));
       // Keep the landscape in world space while flying. Frame the
       // mountain skyline below the cloud's condensation level.
-      const tilt=pitch+aim*narrow*(1-T.MathUtils.smoothstep(flight,.02,.56))-.686*bank;
+      const tilt=viewTilt(view,pitch+aim*narrow*(1-T.MathUtils.smoothstep(flight,.02,.56))-.686*bank,fov);
       const heading=yaw-(Math.PI-.217)*bank;
       look.set(-Math.sin(heading)*Math.cos(tilt),Math.sin(tilt),-Math.cos(heading)*Math.cos(tilt)).add(camera.position);
     }
@@ -367,13 +394,16 @@ export async function createCloudStudy(renderer,quality='medium',cloudFormLighti
       ground.mesh.position.set(origin.x,0,origin.z);
       anchorTerrain=false;
     }
-    // The sky is a background. Avoid putting distant opaque ground in
-    // front of a nearby cloud when orbiting above it or entering it.
-    // Alpha holds extinction-weighted metres. Scale the terrain fade
-    // to the field's clear distance. This is a soft mask for the demo.
+    // Inside the valley, replace the bare planet behind the cloud with
+    // terrain in linear light. Leave the uncertain skyline to the ridge
+    // fade. The same ray slope works across tiles and camera rolls.
     const clearance=(centre.y-camera.position.y)/height;
     ground.mask.value=view.shadow?0:1-T.MathUtils.smoothstep(clearance,.405,.48);
     ground.range.value=kind==='landscape'&&view.bank?fieldScale:1;
+    // Project onto typical foothill height, lowering it for low observers.
+    const elevation=Math.min(250,camera.position.y*.125);
+    matte.set(camera.position.x-ground.mesh.position.x,camera.position.z-ground.mesh.position.z,
+      ground.mask.value,Math.max(1,camera.position.y-elevation));
     ground.sun.copy(s.sun);
     ground.beam.copy(s.tint).multiplyScalar(1.95*s.sunlight);
     // Open sky keeps a hillside readable after the direct light has gone.

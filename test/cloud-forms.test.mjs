@@ -1,10 +1,12 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import {readFile} from 'node:fs/promises';
-import {Data3DTexture,LinearFilter,PerspectiveCamera,RedFormat,Scene,Vector3} from 'three';
+import {Data3DTexture,DataUtils,LinearFilter,MathUtils,PerspectiveCamera,RedFormat,Scene,Vector3} from 'three';
 import {cloudFormKinds,createWeather,createWeatherSky,prepareCloudForm} from 'allweatherjs';
 import {generateCloudForm} from '../tools/generate-cloud-forms.mjs';
-import {makeCloudTrace} from '../src/clouds/march.js';
+import {makeCloudTrace,terrainProfile} from '../src/clouds/march.js';
+import {placements} from '../src/clouds/forms.js';
+import {broadRadius,formLights} from '../src/clouds/form-light-grid.js';
 import {skyDisplay} from '../src/clouds/lens.js';
 import {formNetwork} from '../src/clouds/form-network.js';
 import {shadowFragment} from '../src/clouds/shadows.js';
@@ -207,6 +209,7 @@ test('the landscape flight rises through the gap and ends facing the storm',asyn
   assert.equal(view.bank,true);
   const previous=new Vector3(),forward=new Vector3(),direction=new Vector3();
   const frames=study.duration*60;
+  let fadeStart,fadeEnd,lastWeight=1;
   for(let i=0;i<frames;i++){
     view.flight=i/(frames-1);
     renderer.passes.length=0;
@@ -217,11 +220,25 @@ test('the landscape flight rises through the gap and ends facing the storm',asyn
       assert.ok(position.y>0&&position.y<300);
       assert.equal(sky.stats().cloudForms,3);
       assert.equal(sky.stats().layers,3);
+      // Check the emitted height ramp against the actual flight, including
+      // the handoff while the camera is inside the layer.
+      const {material}=renderer.passes.find(p=>p.material.fragmentShader?.includes('vec4 trace('));
+      const limits=/smoothstep\(([.\d]+),([.\d]+),\(heightASL-baseHeight\)\/layerDepth\)/.exec(material.fragmentShader);
+      assert.ok(limits);
+      const u=material.uniforms;
+      fadeStart=u.baseHeight.value+Number(limits[1])*u.layerDepth.value;
+      fadeEnd=u.baseHeight.value+Number(limits[2])*u.layerDepth.value;
     }else{
       assert.ok(position.y>=previous.y&&position.z<previous.z,'forward climb');
       assert.ok(position.distanceTo(previous)<18&&direction.dot(forward)>.9999,'smooth movement');
     }
     if(i===frames/2)assert.ok(position.y>2200&&position.y<2400&&position.x>0&&position.x<900);
+    const weight=1-MathUtils.smoothstep(position.y,fadeStart,fadeEnd);
+    if(i<=540)assert.ok(weight===1,'keep the distant foot lit through the approach');
+    if(i===560)assert.ok(weight>.85,'keep the lower hemisphere until the upper bank');
+    if(i>=frames/2)assert.ok(weight===0,'unchanged second half');
+    assert.ok(weight<=lastWeight&&lastWeight-weight<.04,'gradual exit from the haze');
+    lastWeight=weight;
     previous.copy(position);
     forward.copy(direction);
   }
@@ -302,6 +319,105 @@ test('the landscape film grows only the near placement and can seek back to the 
   const tail=frame(750);
   assert.ok(tail.tower===before.tower&&tail.loss.lengthSq()===0);
   assert.ok(tail.shader===before.shader&&frame(499).grid===tail.grid);
+});
+
+test('the terrain trace filters transmission with cloud light using the existing sky samples',()=>{
+  const options={forms:3,layered:true,atmosphere:true,attenuated:true,calm:true};
+  const full=makeCloudTrace(options),matte=makeCloudTrace({...options,terrain:true});
+  const normal=assembleSkyShader(full,'skyOnly'),valley=assembleSkyShader(matte,'valley');
+  const taps=shader=>shader.match(/textureSampleLevel\(/g).length;
+  assert.ok(valley.images.length===normal.images.length&&taps(valley.wgsl)===taps(normal.wgsl));
+  assert.ok(!full.includes('valleyCover'));
+  assert.ok(makeCloudTrace({...options,panorama:true})===makeCloudTrace({...options,panorama:true,terrain:true}));
+  const encoded=/mix\(\s*(\d+)\.,\s*(\d+)\.,\s*trans\s*\)/.exec(valley.wgsl);
+  assert.ok(encoded&&/sky\s*\*\s*\(\s*trans\s*\*\s*background\s*\)/.test(valley.wgsl));
+  // A filtered clear/opaque pair must interpolate the two visible surfaces,
+  // without a contribution from the planet used outside the terrain.
+  const half=x=>DataUtils.fromHalfFloat(DataUtils.toHalfFloat(x));
+  const {near,clear}=terrainProfile;
+  for(const scale of [1,3.45])for(let i=0;i<=256;i++){
+    const t=i/256,shade=.057,land=.11;
+    const depth=half((1-t)*half(encoded[1]*scale)+t*half(encoded[2]*scale));
+    const composed=half(shade*(1-t))+land*((depth/scale-near)/(clear-near));
+    assert.ok(Math.abs(composed-(shade+(land-shade)*t))<.0003,'half-float footprint');
+  }
+});
+
+test('shaded clouds share one indirect light at every distance and distant air converges to the existing sky without changing cloud transmission',()=>{
+  const options={forms:3,layered:true,atmosphere:true,calm:true};
+  for(const terrain of [false,true]){
+    const glsl=makeCloudTrace({...options,terrain,attenuated:terrain});
+    const {wgsl}=assembleSkyShader(glsl,'lowBank');
+    for(const shader of [glsl,wgsl]){
+      // One view weight for near and far, placed and ordinary clouds.
+      assert.ok(shader.includes('lowerView')&&!/(bank|form)Reach|bankShare/.test(shader));
+      assert.ok(/diffuse\s*=\s*mix\(\s*diffuse,\s*fill/.test(shader));
+      assert.ok(/bankSky\s*\*=/.test(shader));
+      const compact=shader.replace(/\s+/g,'');
+      const air=compact.slice(compact.search(/mix\(skyDiffuse,(vec3f?\()?horizonColor/),compact.indexOf('front+=nightAir'));
+      assert.ok(air.includes('horizonColor')&&air.includes('skyDiffuse'));
+      assert.ok(air.includes('topHeight-heightASL')&&air.includes('airShadow*(1.-available)'));
+      assert.ok(/front=mix\(front,(mix\()?sky,/.test(air));
+      assert.ok(air.includes('passAir*=1.-veilWeight'));
+      assert.ok(!/texture|\btrans[*+\-/]?=/.test(air));
+    }
+  }
+  for(const other of [{forms:0},{layered:false},{atmosphere:false}]){
+    assert.ok(!makeCloudTrace({...options,...other}).includes('veilWeight'));
+  }
+});
+
+test('the film gap lands inside the terrain footprint, with one sky lookup in both receivers',async t=>{
+  const {createCloudStudy}=await import('../examples/cloud-scene.js');
+  t.mock.method(globalThis,'fetch',async url=>new Response(await readFile(url)));
+  for(const native of [false,true]){
+    const renderer=device(native),study=await createCloudStudy(renderer,'high');
+    try{
+      await study.select('landscape');
+      const {view,camera,sky}=study;
+      view.flight=575/1199;
+      camera.setViewOffset(3840,2160,1271,1431,1298,738);
+      sky.invalidateHistory();
+      study.draw(0);
+      assert.ok(renderer.passes.length===5&&sky.stats().history.reused===0);
+      const scene=renderer.passes.at(-1).mesh.parent;
+      const mesh=scene.children.find(o=>o.isMesh&&o.material.transparent);
+      if(native){
+        // Generate the node material on CPU. No adapter or context.
+        const {WGSLNodeBuilder,WebGPUCoordinateSystem}=await import('three/webgpu');
+        const {context}=await import('three/tsl');
+        Object.assign(renderer,{contextNode:context(),library:{fromMaterial:m=>m},lighting:{enabled:false},
+          coordinateSystem:WebGPUCoordinateSystem,getMRT:()=>null,hasFeature:()=>false});
+        renderer.backend.utils={getTextureSampleData:()=>({primarySamples:1})};
+        renderer.setRenderTarget(null);
+        const builder=new WGSLNodeBuilder(mesh,renderer);
+        builder.camera=camera;builder.scene=scene;builder.build();
+        const source=builder.fragmentShader;
+        const reads=source.split('\n').filter(line=>line.includes('textureSampleLevel')&&line.includes('fragCoord.xy'));
+        assert.ok(reads.length===3,'two air samples and one sky sample');
+        assert.ok(source.includes('11250.0')&&source.includes('11984.0'));
+      }else{
+        const shader={uniforms:{},vertexShader:'#include <begin_vertex>',fragmentShader:'#include <color_fragment>'};
+        mesh.material.onBeforeCompile(shader);
+        assert.ok(shader.uniforms.skyLayer===sky.reflection.skyTexture);
+        assert.ok(shader.fragmentShader.split('texture2D(skyLayer,screen)').length===2);
+        assert.ok(shader.fragmentShader.includes('layer.rgb+diffuseColor.rgb*through'));
+        const plane=shader.uniforms.terrain.value;
+        function covered(x,y){
+          const full=camera.clone();full.clearViewOffset();
+          const ray=new Vector3(x/960-1,1-y/540,0).unproject(full).sub(full.position);
+          const distance=-plane.w/ray.y;
+          const radius=Math.hypot(plane.x+ray.x*distance,plane.y+ray.z*distance);
+          assert.ok(plane.z===1&&distance>0&&radius<terrainProfile.inner);
+        }
+        covered(1039,1020);
+        view.flight=558/1199;
+        sky.invalidateHistory();
+        study.draw(0);
+        covered(1040,918);
+      }
+    }finally{study.dispose()}
+  }
 });
 
 test('invalid edits are atomic, and placement follows seed-relative horizontal airflow',async()=>{
@@ -402,6 +518,72 @@ test('both renderers invalidate, reuse and release the trace and shadow variants
     sky.dispose();
     assert.equal(live.size,0);
   }
+});
+
+test('a remote cloud casts a broad penumbra without a light leak at the atlas face',()=>{
+  // Half a brick is under an opaque roof. Read the plane where the
+  // sun ray from an external bank enters the box, at 100 m per cell.
+  const width=64,height=32,depth=32,data=new Uint8Array(width*height*depth);
+  for(let z=0;z<depth;z++)for(let y=height/2;y<height;y++){
+    const start=width*(y+height*z);
+    data.fill(255,start,start+width/2);
+  }
+  const volume={kind:'supercell',width,height,depth,data};
+  const grid=formLights(placements([{volume,position:new Vector3(),size:new Vector3(3200,1600,1600)}]));
+  try{
+    grid.advance(new Vector3(0,1,0),true);
+    const {w,h,d,output}=grid.bricks[0];
+    const r=Math.round(broadRadius/100),support=(r+1)/(2*r+1);
+    const row=4*w*h*(d>>1);
+    let previous=0,partial=0;
+    for(let x=r;x<w-r;x++){
+      const wide=output[row+4*x+2]/255;
+      const t=Math.max(0,1-(1-wide)/support);
+      const visibility=t*t*(3-2*t);
+      assert.ok(visibility>=previous&&visibility-previous<.2);
+      if(x===r)assert.ok(wide>.35&&visibility<.001,'fully shaded entry');
+      if(visibility>.1&&visibility<.9)partial++;
+      previous=visibility;
+    }
+    assert.ok(previous>.999&&partial*100>=400&&partial*100<=800);
+  }finally{grid.texture.dispose()}
+});
+
+test('bank shadow and refinement keep the local column and the placement march separate',()=>{
+  const options={forms:3,layered:true,atmosphere:true,calm:true,terrain:true};
+  const glsl=makeCloudTrace(options);
+  const {wgsl}=assembleSkyShader(glsl,'bankShadow');
+  for(const shader of [glsl,wgsl]){
+    assert.ok(shader.includes('bankVisibility(')&&shader.includes('skyView'));
+    assert.ok(/bankSun\s*=\s*mix\(\s*1\.,\s*smoothstep\(\s*0\.,\s*1\.,\s*formSun\.b/.test(shader));
+    assert.ok(/sunGain\s*\*\s*bankSun/.test(shader));
+    assert.ok(/groundView\s*\*\s*smoothstep\(\s*2\.,\s*7\.,\s*bankDepth/.test(shader));
+    assert.ok(/inBank\s*&&\s*!inForm/.test(shader));
+    assert.ok(/overBank\s*\*\s*smoothstep\(\s*\.05,\s*\.15,\s*-h/.test(shader));
+    assert.ok(/stepSize\s*\*\s*bankDetail/.test(shader));
+    assert.ok(/stepSize\s*\+\s*dryWidth/.test(shader));
+  }
+  const local=glsl.indexOf('bankDepth=lightDepth');
+  assert.ok(local>=0&&local<glsl.indexOf('formSun.r+=lightDepth;'));
+  assert.ok(glsl.includes('if(fineStride>0.)stepSize=min(stepSize,fineStride)'));
+  for(const other of [{forms:0},{layered:false}]){
+    const plain=makeCloudTrace({...options,...other});
+    assert.ok(!plain.includes('bankVisibility(')&&!plain.includes('fineStride'));
+  }
+});
+
+test('only the wet foot of a nearby supercell can use the extra erosion lookup',()=>{
+  const glsl=makeCloudTrace({forms:3,layered:true,atmosphere:true});
+  const {wgsl}=assembleSkyShader(glsl,'supercellBase');
+  for(const shader of [glsl,wgsl]){
+    const body=shader.slice(shader.indexOf('formSkirt('),shader.indexOf('formLighting('));
+    const limit=body.search(/range\s*>=\s*1\.08/);
+    assert.ok(limit>=0&&limit<body.search(/texture(Lod|SampleLevel)\(/));
+    assert.ok(/formGrain1\.w\s*>\s*0\./.test(shader)&&/q\.y\s*<\s*\.165/.test(shader));
+    assert.ok(/water\s*\*=\s*formSkirt\(/.test(shader));
+  }
+  assert.ok(!shadowFragment(true,3).includes('formSkirt'));
+  assert.ok(!makeCloudTrace({layered:true}).includes('formSkirt'));
 });
 
 test('a light grid publication redraws a paused sky and preserves coherent motion',async()=>{

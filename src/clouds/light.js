@@ -210,8 +210,8 @@ vec3 lightCloud(float depth,float density,float h,vec4 phase,float front,float s
 
 // Preserve the shadowed underside and green cast of an organised bank.
 // The ceiling probe shields the diffuse field independently of the beam.
-const layerLight=raised=>/*glsl*/`
-vec3 lightCloud(float depth,float density,float h,vec4 phase,float front,float sunGain,float ceiling){
+const layerLight=(raised,forms)=>/*glsl*/`
+vec3 lightCloud(float depth,float density,float h,vec4 phase,float front,float sunGain,float ceiling${forms?',float skyWeight':''}){
   float bank=strata.z*smoothstep(.31,.73,cloud);
   float floorLight=smoothstep(.07,.59,h);
   float lid=smoothstep(.04,.88,ceiling);
@@ -224,7 +224,19 @@ vec3 lightCloud(float depth,float density,float h,vec4 phase,float front,float s
   float rim=phase.y*(1.48-.88*density);
   float spread=(1.85+rim*(.87-.43*strata.z))*profile+.65*(1.-through);
   float body=1.-.81*bank*(.43+.57*lid);
-  vec3 ambient=skyDiffuse*mix(1.,.51+.82*floorLight,profile);
+  ${forms?`// A remote shadow still receives light from other directions.
+  // Approximate the lower hemisphere with the ground return. Split
+  // the upper one between the horizon, open sky and sunlit neighbours.
+  // The broader order still penetrates according to the local column.
+  vec3 fill=skyDiffuse;
+  if(skyWeight<1.){
+    vec3 ground=(baseBeam*(4.*max(0.,dot(solarDir,skyAxis)))+.54*skyDiffuse)*groundAlbedo;
+    float skyView=(1.-lid)*(.42+.58*floorLight);
+    vec3 overhead=mix(.5*broadBeam,skyDiffuse,skyView);
+    vec3 shade=.5*ground+.25*horizonColor+.125*overhead+broadBeam*(.15+.115*soft);
+    fill=mix(shade,skyDiffuse,skyWeight);
+  }
+  vec3 ambient=fill`:'vec3 ambient=skyDiffuse'}*mix(1.,.51+.82*floorLight,profile);
   ambient*=mix(vec3(1.),vec3(.36,.66,.82),bank);
   ambient*=body*(1.-.42*lid);
   vec3 sun=mix(baseBeam,crestBeam,clamp(h,0.,1.));
@@ -254,4 +266,4 @@ vec3 lightCloud(float depth,float density,float h,vec4 phase,float front,float s
 }
 `;
 
-export const cloudLight=(layered,raised)=>layerPhase+(layered?layerLight(raised):bankLight(raised));
+export const cloudLight=(layered,raised,forms=0)=>layerPhase+(layered?layerLight(raised,forms):bankLight(raised));

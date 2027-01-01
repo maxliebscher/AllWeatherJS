@@ -6,7 +6,7 @@ function firstFinite(...values) {
 }
 
 /**
- * Sync an AllWeatherJS weather state snapshot into a feldenengine WorldSignals blackboard.
+ * Copy a weather snapshot to the host's WorldSignals object.
  * Only writes signals whose corresponding numeric values are present and finite.
  *
  * @param {object} weatherState - Weather state from createWeather().state / update()
@@ -41,8 +41,8 @@ export function syncWorldSignals(weatherState, signals) {
 }
 
 /**
- * Create a FeldenEngine ModuleHost-compatible weather module that syncs
- * AllWeatherJS weather state into `ctx.signals` each update tick.
+ * Create a weather module that writes the weather state to `ctx.signals`
+ * on each update tick.
  *
  * @param {object} [options]
  * @param {string} [options.id='allweatherjs']

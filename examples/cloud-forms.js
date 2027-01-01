@@ -1,5 +1,5 @@
 import {studies,moments,lightView,resetView} from './cloud-views.js';
-const clamp=(v,min,max)=>Math.max(min,Math.min(max,v));
+import {bindNavigation} from './cloud-controls.js';
 
 const $=id=>document.getElementById(id);
 const query=new URLSearchParams(location.search);
@@ -171,7 +171,8 @@ async function boot(){
     samples=0;
   }
   let moment=null,cruise=null,cruised=0;
-  let frame=0,last=0,flying=false,ready=false,saving=false,drag;
+  let frame=0,last=0,flying=false,ready=false,saving=false;
+  const navigation=bindNavigation(canvas,study,request);
   const pressed=(id,value)=>$(id).setAttribute('aria-pressed',String(value));
   const pad=i=>String(i).padStart(2,'0');
   function labels(){
@@ -191,7 +192,7 @@ async function boot(){
   async function tick(now){
     frame=0;
     if(!ready||document.hidden)return;
-    const interval=flying||cruise||drag?1000/60:1000/30;
+    const interval=flying||cruise||navigation.dragging?1000/60:1000/30;
     if(now-last<interval-1){request();return}
     const elapsed=Math.max(0,now-last)/1000;
     const dt=Math.min(.08,elapsed);
@@ -244,6 +245,7 @@ async function boot(){
   const visit=name=>show(moments[name].kind,name);
   async function show(kind,name=null){
     const ticket=++revision;
+    navigation.clear();
     flying=ready=false;moment=cruise=null;
     $('export').disabled=true;
     status.textContent='Loading '+studies[kind].title+'…';
@@ -268,6 +270,7 @@ async function boot(){
   const jump=step=>show(kinds[(kinds.indexOf($('kind').value)+step+kinds.length)%kinds.length]).catch(fail);
   function reset(){
     flying=false;moment=cruise=null;
+    navigation.clear();
     study.reset();
     request();
   }
@@ -313,25 +316,9 @@ async function boot(){
     view.flight=Number($('travel').value)/1000;
     request();
   };
-  canvas.onpointerdown=e=>{
-    if(e.button!==0)return;
-    drag={x:e.clientX,y:e.clientY,yaw:view.yaw,rise:view.rise};
-    canvas.setPointerCapture(e.pointerId);
-  };
-  canvas.onlostpointercapture=()=>{drag=null};
-  canvas.onpointermove=e=>{
-    if(!drag)return;
-    view.yaw=drag.yaw-(e.clientX-drag.x)*.006;
-    view.rise=clamp(drag.rise-(e.clientY-drag.y)*.004,-1.23,1.15);
-    request();
-  };
-  canvas.onwheel=e=>{
-    e.preventDefault();
-    view.zoom=clamp(view.zoom*Math.exp(e.deltaY*.001),.32,2.4);
-    request();
-  };
   window.addEventListener('keydown',e=>{
     if(e.ctrlKey||e.altKey||e.metaKey||e.target.matches('input,select'))return;
+    if(navigation.key(e))return;
     if(e.key==='ArrowRight')jump(1);
     if(e.key==='ArrowLeft')jump(-1);
     if(/^[1-7]$/.test(e.key))show(kinds[Number(e.key)-1]).catch(fail);

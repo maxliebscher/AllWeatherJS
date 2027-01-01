@@ -32,7 +32,8 @@
     "docs/*.md",
     "LICENSE",
     "NOTICE",
-    "README.md"
+    "README.md",
+    "CHANGELOG.md"
   ],
   "scripts": {
     "dev": "vite --host 127.0.0.1",
