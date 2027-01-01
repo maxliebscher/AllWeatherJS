@@ -1,5 +1,5 @@
 const __vite__mapDeps=(i,m=__vite__mapDeps,d=(m.f||(m.f=["./gpu-Dgc6ONQ9.js","./three.core-BkCwB-2w.js","./three.webgpu-JlT9n-Db.js","./three.tsl-DNG-aDn0.js","./assemble-CWdU0xQg.js","./preparation-C1DPk082.js","./volume-m-r5A2WY.js"])))=>i.map(i=>d[i]);
-import{Co as e,Dr as t,Fs as n,Gi as r,Is as i,Jr as a,Kr as o,Mt as s,Nn as c,No as l,Ps as u,Pt as d,So as f,Us as p,Yr as m,Zi as h,Zr as g,ba as _,do as v,eo as y,et as b,jr as x,mn as S,oo as C,pi as w}from"./three.core-BkCwB-2w.js";import{C as T,S as E,_ as D,a as O,b as k,d as A,f as j,h as M,i as N,m as P,n as F,o as ee,r as I,t as L,v as R,w as z,x as B,y as V}from"./curtain-BgiKbys_.js";import{a as H,i as te,n as U,r as ne,t as W}from"./volume-m-r5A2WY.js";import{i as re,n as G,r as K,t as q}from"./preparation-C1DPk082.js";import{a as J,i as ie,o as ae,r as Y}from"./solar-BioBB3F6.js";import{c as oe,d as se,n as X,r as ce,s as Z,t as le,u as ue}from"./atmosphere-BKxsRR4s.js";import{a as de,n as fe,t as pe}from"./atmosphere-Dr5XpXNv.js";import{t as me}from"./preload-helper-HclGiUj8.js";function*he(e,t){function n(){return t=Math.imul(t,1664525)+1013904223>>>0,t/4294967296}let r=e+2,i=r*r,a=r*i,o=new Float32Array(a),s=new Float32Array(a),c=new Float32Array(a),l=new Float32Array(a),u=new Float32Array(a),d=new Float32Array(a);for(let t=1;t<=e;t++)for(let a=1;a<=e;a++)for(let f=1;f<=e;f++){let e=f+a*r+t*i;f===1&&(a&7)==1&&(yield),o[e]=.08+.84*n(),s[e]=.08+.84*n(),c[e]=.08+.84*n();let p=n()*Math.PI*2,m=n()*2-1,h=Math.sqrt(1-m*m);l[e]=Math.cos(p)*h,u[e]=Math.sin(p)*h,d[e]=m}let f=t=>t===0?e:t>e?1:t;for(let e=0;e<r;e++)for(let t=0;t<r;t++)for(let n=0;n<r;n++){n===0&&!(t&7)&&(yield);let a=n+t*r+e*i,p=f(n)+f(t)*r+f(e)*i;o[a]=o[p],s[a]=s[p],c[a]=c[p],l[a]=l[p],u[a]=u[p],d[a]=d[p]}function p(t,n,a){t*=e,n*=e,a*=e;let l=Math.floor(t),u=Math.floor(n),d=Math.floor(a);t-=l,n-=u,a-=d;let f=l+1+(u+1)*r+(d+1)*i,p=2;for(let e=-1;e<=1;e++)for(let l=-1;l<=1;l++){let u=f+e*i+l*r;for(let r=-1;r<=1;r++){let i=u+r,d=r+o[i]-t,f=l+s[i]-n,m=e+c[i]-a;p=Math.min(p,d*d+f*f+m*m)}}return 1-Math.sqrt(p)}let m=e=>e*e*e*(e*(e*6-15)+10);function h(t,n,a){t*=e,n*=e,a*=e;let o=Math.floor(t),s=Math.floor(n),c=Math.floor(a);t-=o,n-=s,a-=c;let f=o+1+(s+1)*r+(c+1)*i,p=m(t),h=m(n),g=m(a),_=0;for(let e=0;e<2;e++)for(let o=0;o<2;o++){let s=f+e*i+o*r,c=(o?h:1-h)*(e?g:1-g),m=t*l[s]+(n-o)*u[s]+(a-e)*d[s],v=(t-1)*l[s+1]+(n-o)*u[s+1]+(a-e)*d[s+1];_+=c*(m+(v-m)*p)}return _}return{cells:p,waves:h}}function*ge(e=96){let t=yield*he(21,621),n=yield*he(11,1701),r=yield*he(5,1982),i=new Uint8Array(e**3*2),a=e=>Math.max(0,Math.min(255,Math.round(e*255))),o=0;for(let s=0;s<e;s++)for(let c=0;c<e;c++)for(let l=0;l<e;l++){l===0&&!(c&1)&&(yield);let u=(l+.5)/e,d=(c+.5)/e,f=(s+.5)/e,p=r.waves(u,d,f),m=n.waves(u,d,f),h=.59*r.cells(u,d,f)+.29*n.cells(u,d,f)+.12*t.cells(u,d,f);i[o++]=a(.48+1.3*(h-.5)+.19*m),i[o++]=a(.5+.83*p+.3*m+.15*t.waves(u,d,f))}return i}function*_e(e,t=!0){let{turbidity:n,groundAlbedo:r}=oe(e);return{daylight:yield*J(e),coverage:t?yield*R():null,turbidity:n,groundAlbedo:r}}function*ve(){let e=yield*ge();return yield*U({data:e,width:96,height:96,depth:96})}function ye({daylight:e,noise:t}){if(!(e instanceof Uint8Array)||e.length!==4*Y.view*Y.sun*Y.back||!(t instanceof Uint8Array)||t.length!==2*96**3)throw TypeError(`Expected RGBA8 daylight and RG8 volume data from prepareSky()`)}function be({beam:e,bounce:t}){let n=([e,t])=>4*e*t;if(!(e instanceof Float32Array)||e.length!==n(X.beam)||!(t instanceof Float32Array)||t.length!==n(X.bounce))throw TypeError(`Expected atmosphere:true or the tables from prepareAtmosphere()`)}function xe(e){let t;return({worker:n=!0,...r}={})=>{let{turbidity:i,groundAlbedo:a}=oe(r),o=n&&typeof Worker<`u`;if(t&&t.turbidity===i&&t.groundAlbedo===a&&t.useWorker===o)return t.task;let s=e({turbidity:i,groundAlbedo:a},o);return t={turbidity:i,groundAlbedo:a,useWorker:o,task:s},s.catch(()=>{t?.task===s&&(t=null)}),s}}var Se=xe((e,t)=>{let n=()=>ce(e);return t?q(()=>new Worker(new URL(``+new URL(`atmosphere-worker-B_lyy159.js`,import.meta.url).href,``+import.meta.url),{type:`module`}),n,e):K(n())}),Ce,we=!1,Te=xe(async(e,t)=>{let n=!we,r=()=>_e(e,n),{coverage:i,...a}=t?await q(()=>new Worker(new URL(``+new URL(`bake-worker-BKB3B5yg.js`,import.meta.url).href,``+import.meta.url),{type:`module`,name:`air`}),r,{...e,withCoverage:n}):await K(r());return i&&(D(i),we=!0),a}),Ee=xe(async(e,t)=>{let n=Te({...e,worker:t});Ce??=(t?q(()=>new Worker(new URL(``+new URL(`bake-worker-BKB3B5yg.js`,import.meta.url).href,``+import.meta.url),{type:`module`,name:`grain`}),ve):K(ve())).catch(e=>{throw Ce=null,e});let[r,i]=await Promise.all([n,Ce]);return H(i),{...r,noise:i[0].data}});async function De(e,t){ye(e);let n=oe(e);return e.turbidity===void 0||e.groundAlbedo===void 0||n.turbidity!==t.turbidity||n.groundAlbedo!==t.groundAlbedo?e={...await Te(t),noise:e.noise}:we||=(await K(R()),!0),await W(e.noise,96),e}var Q=127;function*Oe(e,t){let n=128/e,r=new Float32Array(2097152);function i(){return t=Math.imul(t,1103515245)+12345>>>0,t/4294967296}for(let t=0;t<e;t++)for(let a=0;a<e;a++)for(let o=0;o<e;o++){(n>8||!(o&7))&&(yield);let e=(o+.13+.74*i())*n,s=(a+.13+.74*i())*n,c=(t+.13+.74*i())*n,l=(.866+.253*i())*n,u=1/(l*l);for(let t=Math.ceil(c-l);t<=c+l;t++)for(let i=Math.ceil(s-l);i<=s+l;i++){n>16&&i===Math.ceil(s-l)&&(yield);let a=128*((i&Q)+128*(t&Q)),o=1-u*((i-s)**2+(t-c)**2);if(!(o<=0))for(let t=Math.ceil(e-l);t<=e+l;t++){let n=o-u*(t-e)*(t-e),i=a+(t&Q);n>0&&(r[i]=Math.max(r[i],n*n))}}}return r}function ke(e,t,n,r){let i=Math.floor(t),a=Math.floor(n),o=Math.floor(r);t-=i,n-=a,r-=o;let s=i&Q,c=i+1&Q,l=(a&Q)*128,u=(a+1&Q)*128,d=(o&Q)*16384,f=(o+1&Q)*16384;return(1-r)*((1-n)*((1-t)*e[s+l+d]+t*e[c+l+d])+n*((1-t)*e[s+u+d]+t*e[c+u+d]))+r*((1-n)*((1-t)*e[s+l+f]+t*e[c+l+f])+n*((1-t)*e[s+u+f]+t*e[c+u+f]))}var Ae,je=()=>Ae??=G(Me());function*Me(){if(Ae)return Ae;let e=yield*Oe(5,404),t=yield*Oe(12,982),n=yield*Oe(31,3137),r=new Uint8Array(4*128**3),i=new Float32Array(128);for(let e=0;e<128;e++)i[e]=Math.sin(e*2*Math.PI/128);let a=0;for(let o=0;o<128;o++)for(let s=0;s<128;s++)for(let c=0;c<128;c++,a++){c===0&&!(s&1)&&(yield);let l=c+6.9*i[2*s-2*o&Q]+2.48*i[5*o+7*s&Q],u=s+8.1*i[2*o+3*c&Q]+3.14*i[4*c-7*o&Q],d=o+7.7*i[3*c-s&Q]+2.73*i[6*s-3*c&Q],f=ke(e,l,u,d),p=ke(t,l,u,d),m=ke(n,l,u,d),h=ke(e,c+.23*(l-c),s+.23*(u-s),o+.23*(d-o));r[4*a]=Math.round(255*(.7*h+.22*t[a]+.08*n[a])),r[4*a+1]=Math.round(255*(.59*t[a]+.41*n[a])),r[4*a+2]=Math.round(255*(1-.69*f-.31*p)),r[4*a+3]=Math.round(255*(1-.45*p-.55*m))}return r}function*Ne(){let e=yield*Me();return yield*U({data:e,width:128,height:128,depth:128})}var Pe;function Fe(e){return Ae||(Pe||=(e&&typeof Worker<`u`?q(()=>new Worker(new URL(``+new URL(`form-worker-DYmtIk_V.js`,import.meta.url).href,``+import.meta.url),{type:`module`}),Ne):K(Ne())).then(e=>(H(e),Ae=e[0].data)),Pe)}var Ie=.052,Le=e=>Math.min(255,Math.round(255/16*Math.log2(1+64*e))),Re=e=>Math.min(1,Math.max(0,e)),ze=e=>e*e*(3-2*e);function Be(e,t,n,r,i){return 27*e[t]+9*(e[t+n]+e[t+r]+e[t+i])+3*(e[t+n+r]+e[t+n+i]+e[t+r+i])+e[t+n+r+i]}function*Ve({volume:e,grain:t,scale:n,density:r},i,a,o){let{data:s,material:c,width:l,height:u,depth:d}=e,f=je(),p=new Float32Array(i*a*o),m=t.x*128/l,h=t.y*128/u,g=t.z*128/d,_=c&&new Uint16Array(c.length);if(c)for(let e=0;e<c.length;e++){e&2047||(yield);let t=c[e];_[e]=(t&240)<<6|t&15}let v=new Float64Array(l);for(let e=0;e<l;e++){let n=Math.max(0,(e+.5)/l-.43);v[e]=(e+.5-l/2-l*t.w*n*n/(.098+n))*m}let y=0;for(let e=0;e<d;e++)for(let t=0;t<u;t++){t&1||(yield);let r=(e+.5-d/2)*g,c=(t+.5-u/2)*h,m=_?((e>>1)*a+(t>>1))*i:(Math.floor((e+.5)*o/d)*a+Math.floor((t+.5)*a/u))*i,b=t===0||t===u-1?0:t&1?i:-i,x=e===0||e===d-1?0:e&1?i*a:-i*a;for(let e=0;e<l;e++,y++){if(!s[y])continue;let t=m+(_?e>>1:Math.floor((e+.5)*i/l)),a=1,o=1;if(_){let n=Be(_,t,e===0||e===l-1?0:e&1?1:-1,b,x);a=(n&1023)/960,o=(n>>10)/960}let u=s[y]/255,d=ze(Re((Math.sqrt(Math.sqrt(u))-.53)/.45)),h=v[e],g=4*((Math.floor(.83*h+.47*r-.35*c)&127)+128*((Math.floor(.72*c+.64*h+.21*r)&127)+128*(Math.floor(.87*r-.45*h+.33*c)&127))),S=f[g]+d*(f[g+1]-f[g]),C=f[g+2]+(.29+.57*d)*(f[g+3]-f[g+2]),w=(C+o*(S-C))/255,T=n.w*Math.min(.68,Math.max(.091,(1-w)*(.64-.21*o)+.026));u>T&&(p[t]+=a*((u-T)/(1-T)*a)**(.3+.3*a))}}let b=Ie*r*i*a*o/s.length;for(let e=0;e<p.length;e++)e&2047||(yield),p[e]*=b;return p}function He(e,t,n,r,i,a=0,o=e.length/r){let s=1/(2*i+1);for(let c=a;c<o;c++){let a=c%n,o=(c-a)*r+a,l=i;for(let t=0;t<=i;t++)l+=e[o+t*n];let u=o;for(let a=0;a<r;a++,u+=n)t[u]=l*s,l+=(a+i+1<r?e[u+(i+1)*n]:1)-(a>=i?e[u-i*n]:1)}}function*Ue(e,t,n,r,i){let a=e.length/r,o=Math.max(1,Math.floor(2048/r));for(let s=0;s<a;s+=o)He(e,t,n,r,i,s,Math.min(a,s+o)),yield}function*We(e,t,n,r,i){let a=new Float32Array(e.length),o=new Float32Array(a.length);for(let t=0;t<a.length;t++)t&2047||(yield),a[t]=Re(.47+(e[t]-110)/24);for(let e of[5,6])yield*Ue(a,o,1,t,Math.min(t-1,e)),yield*Ue(o,a,t,n,Math.min(n-1,e));yield*Ue(a,o,t*n,r,Math.min(r-1,5)),yield*Ue(o,a,t*n,r,Math.min(r-1,6));for(let e=0;e<a.length;e++){e&2047||(yield);let r=Math.floor(e/t)%n,o=r?a[e-t]:1,s=r<n-1?a[e+t]:1;i[4*e+3]=Math.round(255*Re(.5+3.3*(s-o)))}}function*Ge(e,t,n,r,i){let a=yield*Ve(e,t,n,r),o=a.length,s=new Float32Array(o),c=new Float32Array(o),l=new Float32Array(o),u=new Uint8Array(4*o),d=[t,n,r],f=[1,t,t*n],p=[1/(t*e.scale.x),1/(n*e.scale.y),1/(r*e.scale.z)],m=e=>p.map((t,n)=>Math.min(d[n]-1,Math.max(0,Math.round(e/t)))),h=m(89),g=m(390),_=[0,0,0],v=new Float32Array((2*Math.max(t,n,r)+2)**2),y=.25;for(let e=0;e<r;e++)for(let r=0;r<t;r++){r&31||(yield);let i=0;for(let o=n-1;o>=0;o--){let s=r+t*(o+n*e),c=a[s]*p[1];u[4*s+3]=Le(i+.5*c),i+=c}}let b,x,S,C,w,T,E,D;function O(t){let n=e.turn.x,r=e.turn.y;_[0]=(t.x*n+t.z*r)/p[0],_[1]=t.y/p[1],_[2]=(t.z*n-t.x*r)/p[2],b=+(Math.abs(_[1])>Math.abs(_[0])),Math.abs(_[2])>Math.abs(_[b])&&(b=2),x=(b+1)%3,S=(b+2)%3,C=1/Math.max(1e-12,Math.abs(_[b])),w=_[x]*C,T=_[S]*C,D=_[b]>0,E=d[b]+d[x]+1,v.fill(y)}function k(e,t,n,r){let i=d[b],o=d[x],c=f[x],l=f[S],p=(D?i-1-e:e)*f[b],m=(w<0?i:0)+e*w,h=(T<0?i:0)+e*T,g=Math.floor(m),_=Math.floor(h),O=m-g,k=h-_,A=(1-O)*(1-k),j=O*(1-k),M=(1-O)*k,N=O*k;for(let e=n;e<r;e++){let n=p+e*l,r=g+(_+e)*E;if(t)for(let e=0;e<o;e++,n+=c,r++){if(!a[n])continue;let e=C*a[n];v[r]+=e*A,v[r+1]+=e*j,v[r+E]+=e*M,v[r+E+1]+=e*N}else for(let e=0;e<o;e++,n+=c,r++){let e=A/v[r]+j/v[r+1]+M/v[r+E]+N/v[r+E+1],t=(e<1/y-1e-7?1/e-y:0)+.5*C*a[n];u[4*n]=t?Le(t):0,s[n]=t?Math.exp(-t):1}}}function A(e,i){if(e===0&&O(i),e<4){let t=Math.floor((e+1)*d[b]/4);for(let n=Math.floor(e*d[b]/4);n<t;n++)k(n,!1,0,d[S]),k(n,!0,0,d[S]);return}let a=e<6?h:g;e%2==0?(He(s,c,1,t,a[0]),He(c,l,t,n,a[1])):(He(l,c,t*n,r,a[2]),j(e===5?1:2,0,o))}function j(e,t,n){for(let r=t;r<n;r++)u[4*r+e]=Math.round(255*c[r])}if(i){O(i);let e=Math.max(1,Math.floor(1024/d[x]));for(let t=0;t<d[b];t++)for(let n=0;n<2;n++)for(let r=0;r<d[S];r+=e)k(t,n===1,r,Math.min(r+e,d[S])),yield;for(let e of[h,g]){yield*Ue(s,c,1,t,e[0]),yield*Ue(c,l,t,n,e[1]),yield*Ue(l,c,t*n,r,e[2]);for(let t=0;t<o;t+=4096)j(e===h?1:2,t,Math.min(o,t+4096)),yield}}return{step:A,output:u,w:t,h:n,d:r}}var Ke=e=>G(qe(e));function*qe(e,r){let i=0,a=0,o=0,c=[];for(let t of e){let{volume:e}=t,n=e.width>>1,s=e.height>>1,l=e.depth>>1;i=Math.max(i,n),a=Math.max(a,s),o+=l,c.push(yield*Ge(t,n,s,l,r))}let l=new Uint8Array(4*i*a*o),u=new s(l,i,a,o);u.name=`Cloud · solar depth, local and broad visibility, sky depth`,u.minFilter=u.magFilter=t;let d=new n,f=new n,p=0,m=0,h=!1;function g({output:e,w:t,h:n},r,o,s){let c=o*t*4;for(let u=o;u<s;u++){let o=r+4*i*(u%n+a*Math.floor(u/n));for(let n=0;n<t*4;n++)l[o++]=e[c++]}}function _(){let e=0;for(let t=0;t<c.length;t++){let{output:n,w:r,h:o,d:s}=c[t];r===i&&o===a?l.set(n,e):g(c[t],e,0,o*s),e+=4*i*a*s}d.copy(f),u.needsUpdate=!0,m++}if(r){let e=0;for(let t of c){let n=t.h*t.d;for(let r=0;r<n;r+=32)g(t,e,r,Math.min(n,r+32)),yield;e+=4*i*a*t.d}d.copy(r),u.needsUpdate=!0,m=1}function v(e,t=!1){if(!p&&m&&(t?e.equals(d):e.distanceToSquared(d)<1e-8))return h=!1,!1;let n=t||!m||e.distanceToSquared(d)>.068;n&&(p=0),p||f.copy(e);do{for(let e=0;e<c.length;e++)c[e].step(p,f);if(++p===8)return _(),p=0,h=e.distanceToSquared(d)>=1e-8,!0}while(n);return!1}return{advance:v,texture:u,bricks:c,get pending(){return p?8-p:h?8:0},get writes(){return m}}}var Je={congestus:new URL(``+new URL(`congestus-Bll2adjQ.bin`,import.meta.url).href,``+import.meta.url),supercell:new URL(``+new URL(`supercell-M7KwDGu9.bin`,import.meta.url).href,``+import.meta.url),lenticular:new URL(``+new URL(`lenticular-CYos-Ox_.bin`,import.meta.url).href,``+import.meta.url),"kelvin-helmholtz":new URL(``+new URL(`kelvin-helmholtz-Ce3Lngrb.bin`,import.meta.url).href,``+import.meta.url),mammatus:new URL(``+new URL(`mammatus-Ddn_cAsP.bin`,import.meta.url).href,``+import.meta.url)},Ye=Object.freeze(Object.keys(Je));async function Xe(e){let t=await fetch(e);if(!t.ok)throw Error(`Cloud form request failed (`+t.status+`): `+e);return new Uint8Array(await t.arrayBuffer())}async function Ze(e,{load:t=Xe,worker:n=!0}={}){let r=Ye.indexOf(e);if(r<0)throw RangeError(`Unknown cloud form: `+e);let i=new Uint8Array(await t(new URL(Je[e])));if(i[0]===31&&i[1]===139){let e=new Blob([i]).stream().pipeThrough(new DecompressionStream(`gzip`));i=new Uint8Array(await new Response(e).arrayBuffer())}let[a,o,s,c,l,u,d,f]=i,p=u*d*f,m=c===2&&!(u%2||d%2||f%2);if(a!==65||o!==87||s!==70||!m&&c!==1||l!==r||Math.min(u,d,f)<2||i.length!==8+p+(m?p/4:0))throw TypeError(`Invalid `+e+` density volume`);await Fe(n);let h={kind:e,width:u,height:d,depth:f,data:i.subarray(8,8+p)};return m&&(h.distance=i.subarray(8+p,8+p+p/8),h.material=i.subarray(8+p+p/8)),Object.freeze(h)}var Qe=Symbol(`formSunLoss`),$e=4,et={congestus:1,supercell:.93,lenticular:.43,"kelvin-helmholtz":.81,mammatus:.48},tt=e=>Number.isFinite(e)&&Number.isFinite(Math.fround(e)),nt=e=>tt(e?.x)&&tt(e.y)&&tt(e.z);function rt(e){if(!Array.isArray(e))throw TypeError(`Expected an array of cloud forms`);if(e.length>$e)throw RangeError(`At most four cloud forms per sky`);return Array.from(e,e=>{let{volume:t,position:n,size:r,bearing:a=0,density:o=1,drift:s=1}=e??{},{kind:c,data:l,width:d,height:f,depth:p}=t??{};if(!Ye.includes(c)||!(l instanceof Uint8Array)||![d,f,p].every(e=>Number.isInteger(e)&&e>=2&&e<=255)||l.length!==d*f*p||(t.distance!=null||t.material!=null)&&(d%2||f%2||p%2||!(t.distance instanceof Uint8Array)||!(t.material instanceof Uint8Array)||t.distance.length!==l.length/8||t.material.length!==l.length/8))throw TypeError(`Expected a volume from prepareCloudForm()`);if(!nt(n)||!nt(r)||![r.x,r.y,r.z].every(e=>e>0&&tt(1/e))||!tt(a)||!tt(o)||o<0||o>4||!tt(s)||s<0||s>1)throw RangeError(`Expected finite cloud position, positive size, bearing, density 0–4 and drift 0–1`);let m=a%360*Math.PI/180,h=Math.cbrt(r.x/d*(r.y/f)*(r.z/p)),g=Math.min(512,Math.max(32,h*(c===`congestus`?8.21:10.4))),_=new i(r.x/g,r.y/g,r.z/g,c===`supercell`?.89:0);return c===`lenticular`&&(_.x*=.296,_.z*=.751),{volume:t,grain:_,sunLoss:e[Qe]??0,cells:new i(d,f,p,g),x:n.x,y:n.y,z:n.z,density:o,drift:s,turn:new u(Math.cos(m),Math.sin(m)),scale:new i(1/r.x,1/r.y,1/r.z,et[c])}}).filter(e=>e.density>0)}function it({kind:e,data:n,width:r,height:i,depth:a}){let o=new s(n,r,i,a);return o.name=`Cloud · `+e,o.format=C,o.minFilter=o.magFilter=t,o.needsUpdate=!0,o}function at(){let e=new s(je(),128,128,128);return e.name=`Cloud · billows and filaments`,e.wrapS=e.wrapT=e.wrapR=v,e.magFilter=t,e.minFilter=x,e.generateMipmaps=!0,e.needsUpdate=!0,e}var ot=e=>G(st(e));function*st({distance:e,material:t,width:n,height:r,depth:i}){if(!e)return{data:new Uint8Array([0,255,255,128]),width:1,height:1,depth:1};let a=new Uint8Array(4*e.length),o=n/2;for(let n=0;n<e.length;n++)n&4095||(yield),a[n*4]=e[n],a[n*4+1]=(t[n]>>4)*17,a[n*4+2]=(t[n]&15)*17;return yield*We(e,o,r/2,i/2,a),{data:a,width:o,height:r/2,depth:i/2}}function ct(e,n){let r=it(e),{data:i,width:a,height:o,depth:c}=n??ot(e),l=new s(i,a,o,c);return l.name=`Cloud · distance and material`,l.minFilter=l.magFilter=t,l.needsUpdate=!0,{profile:r,bounds:l,dispose(){r.dispose(),l.dispose()}}}function lt(e,t,r){let a=e.formNoise={value:null},o=e.formLightGrid={value:null},s=e.formAtlas={value:new i},c=e.formSunLoss={value:new i(0,0,0,0)},l=[],d=t,f=new Map,p=null,m=0,h=null;function g(e,t=null){m++,h?.lights?.texture.dispose(),h=t,d=e}async function _(e,t,r){let i=rt(e);if(!nt(t))throw TypeError(`Expected a finite light direction`);let a=new n().copy(t);if(Math.abs(a.lengthSq()-1)>.001)throw RangeError(`Expected a unit light direction`);return v(i,a,r)}async function v(e,t,n){let r=++m,i=()=>r===m,a=new Map;if(e.length){await Fe(!0);for(let{volume:t}of e){if(!i())return!1;a.has(t)||a.set(t,await K(st(t),n,i))}}let o=e.length?await K(qe(e,t),n,i):null;return i()?(g(e,{lights:o,support:a}),!0):(o?.texture.dispose(),!1)}for(let t=0;t<$e;t++)e[`formData`+t]={value:null},e[`formBounds`+t]={value:null},e[`formCells`+t]={value:new i},e[`formGrain`+t]={value:new i},e[`formMap`+t]={value:new i},e[`formCentre`+t]={value:new i},e[`formTurn`+t]={value:new u},e[`formScale`+t]={value:new i};let y=0,b=0;return{get count(){return l.length},get attenuated(){return c.value.lengthSq()>0},get pending(){return p?.pending??0},get writes(){return p?.writes??0},finish(){return p?.advance(e.sunDir.value,!0)},prepare:_,initialize:()=>v(t),replace(e){g(rt(e))},sync(t){if(d){let n=!!h||l.length!==d.length||d.some((e,t)=>{let n=l[t];return e.volume!==n.volume||e.density!==n.density||!e.turn.equals(n.turn)||!e.scale.equals(n.scale)});l=d,d=null,y=t.x,b=t.z,l.length&&!a.value?(a.value=at(),r.isWebGLRenderer?te(r,a.value):ne(r,a.value)):!l.length&&a.value&&(a.value.dispose(),a.value=null);let i=new Map;c.value.set(0,0,0,0);for(let t=0;t<$e;t++){let n=l[t],r=e[`formData`+t],a=e[`formBounds`+t];if(!n){r.value=a.value=null;continue}c.value.setComponent(t,n.sunLoss*n.density);let{volume:o,turn:s,scale:u,grain:d,cells:p}=n,m=i.get(o)??f.get(o)??ct(o,h?.support.get(o));i.set(o,m),r.value=m.profile,a.value=m.bounds,e[`formCells`+t].value.copy(p),e[`formGrain`+t].value.copy(d),e[`formTurn`+t].value.copy(s),e[`formScale`+t].value.copy(u)}for(let[e,t]of f)i.has(e)||t.dispose();if(f=i,n&&(p?.texture.dispose(),p=h?h.lights:l.length?Ke(l):null,o.value=p?.texture??null,p)){let{width:t,height:n,depth:r}=o.value.image;s.value.set(1/t,1/n,1/r,0);let i=0;for(let t=0;t<l.length;t++){let{w:n,h:r,d:a}=p.bricks[t];e[`formMap`+t].value.set(n,r,a,i),i+=a}}h=null}for(let n=0;n<l.length;n++){let{x:r,y:i,z:a,drift:o,density:s}=l[n];e[`formCentre`+n].value.set(r+(y-t.x)*o,i,a+(b-t.z)*o,s)}return p?.advance(e.sunDir.value)},dispose(){for(let e of f.values())e.dispose();a.value?.dispose(),a.value=null,p?.texture.dispose(),p=null,o.value=null,f.clear(),l=[],g(null)}}}function ut(e){let{view:n,sun:r,back:i}=Y,a=new s(e,n,r,i);return a.name=`Daylight · view, sun and azimuth`,a.minFilter=a.magFilter=t,a.needsUpdate=!0,a}function dt(e,n){let r=new s(e,n,n,n);return r.name=`Cumulus · density and convection`,r.format=y,r.wrapS=r.wrapT=r.wrapR=v,r.magFilter=t,r.minFilter=x,r.generateMipmaps=!0,r.needsUpdate=!0,r}function ft({daylight:e,noise:n}){let r=D(),i=new d(r.data,r.width,r.height);i.minFilter=i.magFilter=t,i.wrapS=i.wrapT=v,i.needsUpdate=!0;let a=dt(n,96),o=ut(e);return{volume:{value:a},daylight:{value:o},coverage:i,dispose(){i.dispose(),a.dispose(),o.dispose()}}}var pt=e=>`
+import{Co as e,Dr as t,Fs as n,Gi as r,Is as i,Jr as a,Kr as o,Mt as s,Nn as c,No as l,Ps as u,Pt as d,So as f,Us as p,Yr as m,Zi as h,Zr as g,ba as _,do as v,eo as y,et as b,jr as x,mn as S,oo as C,pi as w}from"./three.core-BkCwB-2w.js";import{C as T,S as E,_ as D,a as O,b as k,d as A,f as j,h as M,i as N,m as P,n as F,o as I,r as L,t as R,v as z,w as B,x as ee,y as V}from"./curtain-BgiKbys_.js";import{a as H,i as te,n as U,r as ne,t as W}from"./volume-m-r5A2WY.js";import{i as re,n as G,r as K,t as q}from"./preparation-C1DPk082.js";import{a as J,i as ie,o as ae,r as Y}from"./solar-BioBB3F6.js";import{c as oe,d as se,n as X,r as ce,s as Z,t as le,u as ue}from"./atmosphere-BKxsRR4s.js";import{a as de,n as fe,t as pe}from"./atmosphere-Dr5XpXNv.js";import{t as me}from"./preload-helper-HclGiUj8.js";function*he(e,t){function n(){return t=Math.imul(t,1664525)+1013904223>>>0,t/4294967296}let r=e+2,i=r*r,a=r*i,o=new Float32Array(a),s=new Float32Array(a),c=new Float32Array(a),l=new Float32Array(a),u=new Float32Array(a),d=new Float32Array(a);for(let t=1;t<=e;t++)for(let a=1;a<=e;a++)for(let f=1;f<=e;f++){let e=f+a*r+t*i;f===1&&(a&7)==1&&(yield),o[e]=.08+.84*n(),s[e]=.08+.84*n(),c[e]=.08+.84*n();let p=n()*Math.PI*2,m=n()*2-1,h=Math.sqrt(1-m*m);l[e]=Math.cos(p)*h,u[e]=Math.sin(p)*h,d[e]=m}let f=t=>t===0?e:t>e?1:t;for(let e=0;e<r;e++)for(let t=0;t<r;t++)for(let n=0;n<r;n++){n===0&&!(t&7)&&(yield);let a=n+t*r+e*i,p=f(n)+f(t)*r+f(e)*i;o[a]=o[p],s[a]=s[p],c[a]=c[p],l[a]=l[p],u[a]=u[p],d[a]=d[p]}function p(t,n,a){t*=e,n*=e,a*=e;let l=Math.floor(t),u=Math.floor(n),d=Math.floor(a);t-=l,n-=u,a-=d;let f=l+1+(u+1)*r+(d+1)*i,p=2;for(let e=-1;e<=1;e++)for(let l=-1;l<=1;l++){let u=f+e*i+l*r;for(let r=-1;r<=1;r++){let i=u+r,d=r+o[i]-t,f=l+s[i]-n,m=e+c[i]-a;p=Math.min(p,d*d+f*f+m*m)}}return 1-Math.sqrt(p)}let m=e=>e*e*e*(e*(e*6-15)+10);function h(t,n,a){t*=e,n*=e,a*=e;let o=Math.floor(t),s=Math.floor(n),c=Math.floor(a);t-=o,n-=s,a-=c;let f=o+1+(s+1)*r+(c+1)*i,p=m(t),h=m(n),g=m(a),_=0;for(let e=0;e<2;e++)for(let o=0;o<2;o++){let s=f+e*i+o*r,c=(o?h:1-h)*(e?g:1-g),m=t*l[s]+(n-o)*u[s]+(a-e)*d[s],v=(t-1)*l[s+1]+(n-o)*u[s+1]+(a-e)*d[s+1];_+=c*(m+(v-m)*p)}return _}return{cells:p,waves:h}}function*ge(e=96){let t=yield*he(21,621),n=yield*he(11,1701),r=yield*he(5,1982),i=new Uint8Array(e**3*2),a=e=>Math.max(0,Math.min(255,Math.round(e*255))),o=0;for(let s=0;s<e;s++)for(let c=0;c<e;c++)for(let l=0;l<e;l++){l===0&&!(c&1)&&(yield);let u=(l+.5)/e,d=(c+.5)/e,f=(s+.5)/e,p=r.waves(u,d,f),m=n.waves(u,d,f),h=.59*r.cells(u,d,f)+.29*n.cells(u,d,f)+.12*t.cells(u,d,f);i[o++]=a(.48+1.3*(h-.5)+.19*m),i[o++]=a(.5+.83*p+.3*m+.15*t.waves(u,d,f))}return i}function*_e(e,t=!0){let{turbidity:n,groundAlbedo:r}=oe(e);return{daylight:yield*J(e),coverage:t?yield*z():null,turbidity:n,groundAlbedo:r}}function*ve(){let e=yield*ge();return yield*U({data:e,width:96,height:96,depth:96})}function ye({daylight:e,noise:t}){if(!(e instanceof Uint8Array)||e.length!==4*Y.view*Y.sun*Y.back||!(t instanceof Uint8Array)||t.length!==2*96**3)throw TypeError(`Expected RGBA8 daylight and RG8 volume data from prepareSky()`)}function be({beam:e,bounce:t}){let n=([e,t])=>4*e*t;if(!(e instanceof Float32Array)||e.length!==n(X.beam)||!(t instanceof Float32Array)||t.length!==n(X.bounce))throw TypeError(`Expected atmosphere:true or the tables from prepareAtmosphere()`)}function xe(e){let t;return({worker:n=!0,...r}={})=>{let{turbidity:i,groundAlbedo:a}=oe(r),o=n&&typeof Worker<`u`;if(t&&t.turbidity===i&&t.groundAlbedo===a&&t.useWorker===o)return t.task;let s=e({turbidity:i,groundAlbedo:a},o);return t={turbidity:i,groundAlbedo:a,useWorker:o,task:s},s.catch(()=>{t?.task===s&&(t=null)}),s}}var Se=xe((e,t)=>{let n=()=>ce(e);return t?q(()=>new Worker(new URL(``+new URL(`atmosphere-worker-B_lyy159.js`,import.meta.url).href,``+import.meta.url),{type:`module`}),n,e):K(n())}),Ce,we=!1,Te=xe(async(e,t)=>{let n=!we,r=()=>_e(e,n),{coverage:i,...a}=t?await q(()=>new Worker(new URL(``+new URL(`bake-worker-BKB3B5yg.js`,import.meta.url).href,``+import.meta.url),{type:`module`,name:`air`}),r,{...e,withCoverage:n}):await K(r());return i&&(D(i),we=!0),a}),Ee=xe(async(e,t)=>{let n=Te({...e,worker:t});Ce??=(t?q(()=>new Worker(new URL(``+new URL(`bake-worker-BKB3B5yg.js`,import.meta.url).href,``+import.meta.url),{type:`module`,name:`grain`}),ve):K(ve())).catch(e=>{throw Ce=null,e});let[r,i]=await Promise.all([n,Ce]);return H(i),{...r,noise:i[0].data}});async function De(e,t){ye(e);let n=oe(e);return e.turbidity===void 0||e.groundAlbedo===void 0||n.turbidity!==t.turbidity||n.groundAlbedo!==t.groundAlbedo?e={...await Te(t),noise:e.noise}:we||=(await K(z()),!0),await W(e.noise,96),e}var Q=127;function*Oe(e,t){let n=128/e,r=new Float32Array(2097152);function i(){return t=Math.imul(t,1103515245)+12345>>>0,t/4294967296}for(let t=0;t<e;t++)for(let a=0;a<e;a++)for(let o=0;o<e;o++){(n>8||!(o&7))&&(yield);let e=(o+.13+.74*i())*n,s=(a+.13+.74*i())*n,c=(t+.13+.74*i())*n,l=(.866+.253*i())*n,u=1/(l*l);for(let t=Math.ceil(c-l);t<=c+l;t++)for(let i=Math.ceil(s-l);i<=s+l;i++){n>16&&i===Math.ceil(s-l)&&(yield);let a=128*((i&Q)+128*(t&Q)),o=1-u*((i-s)**2+(t-c)**2);if(!(o<=0))for(let t=Math.ceil(e-l);t<=e+l;t++){let n=o-u*(t-e)*(t-e),i=a+(t&Q);n>0&&(r[i]=Math.max(r[i],n*n))}}}return r}function ke(e,t,n,r){let i=Math.floor(t),a=Math.floor(n),o=Math.floor(r);t-=i,n-=a,r-=o;let s=i&Q,c=i+1&Q,l=(a&Q)*128,u=(a+1&Q)*128,d=(o&Q)*16384,f=(o+1&Q)*16384;return(1-r)*((1-n)*((1-t)*e[s+l+d]+t*e[c+l+d])+n*((1-t)*e[s+u+d]+t*e[c+u+d]))+r*((1-n)*((1-t)*e[s+l+f]+t*e[c+l+f])+n*((1-t)*e[s+u+f]+t*e[c+u+f]))}var Ae,je=()=>Ae??=G(Me());function*Me(){if(Ae)return Ae;let e=yield*Oe(5,404),t=yield*Oe(12,982),n=yield*Oe(31,3137),r=new Uint8Array(4*128**3),i=new Float32Array(128);for(let e=0;e<128;e++)i[e]=Math.sin(e*2*Math.PI/128);let a=0;for(let o=0;o<128;o++)for(let s=0;s<128;s++)for(let c=0;c<128;c++,a++){c===0&&!(s&1)&&(yield);let l=c+6.9*i[2*s-2*o&Q]+2.48*i[5*o+7*s&Q],u=s+8.1*i[2*o+3*c&Q]+3.14*i[4*c-7*o&Q],d=o+7.7*i[3*c-s&Q]+2.73*i[6*s-3*c&Q],f=ke(e,l,u,d),p=ke(t,l,u,d),m=ke(n,l,u,d),h=ke(e,c+.23*(l-c),s+.23*(u-s),o+.23*(d-o));r[4*a]=Math.round(255*(.7*h+.22*t[a]+.08*n[a])),r[4*a+1]=Math.round(255*(.59*t[a]+.41*n[a])),r[4*a+2]=Math.round(255*(1-.69*f-.31*p)),r[4*a+3]=Math.round(255*(1-.45*p-.55*m))}return r}function*Ne(){let e=yield*Me();return yield*U({data:e,width:128,height:128,depth:128})}var Pe;function Fe(e){return Ae||(Pe||=(e&&typeof Worker<`u`?q(()=>new Worker(new URL(``+new URL(`form-worker-DYmtIk_V.js`,import.meta.url).href,``+import.meta.url),{type:`module`}),Ne):K(Ne())).then(e=>(H(e),Ae=e[0].data)),Pe)}var Ie=.052,Le=e=>Math.min(255,Math.round(255/16*Math.log2(1+64*e))),Re=e=>Math.min(1,Math.max(0,e)),ze=e=>e*e*(3-2*e);function Be(e,t,n,r,i){return 27*e[t]+9*(e[t+n]+e[t+r]+e[t+i])+3*(e[t+n+r]+e[t+n+i]+e[t+r+i])+e[t+n+r+i]}function*Ve({volume:e,grain:t,scale:n,density:r},i,a,o){let{data:s,material:c,width:l,height:u,depth:d}=e,f=je(),p=new Float32Array(i*a*o),m=t.x*128/l,h=t.y*128/u,g=t.z*128/d,_=c&&new Uint16Array(c.length);if(c)for(let e=0;e<c.length;e++){e&2047||(yield);let t=c[e];_[e]=(t&240)<<6|t&15}let v=new Float64Array(l);for(let e=0;e<l;e++){let n=Math.max(0,(e+.5)/l-.43);v[e]=(e+.5-l/2-l*t.w*n*n/(.098+n))*m}let y=0;for(let e=0;e<d;e++)for(let t=0;t<u;t++){t&1||(yield);let r=(e+.5-d/2)*g,c=(t+.5-u/2)*h,m=_?((e>>1)*a+(t>>1))*i:(Math.floor((e+.5)*o/d)*a+Math.floor((t+.5)*a/u))*i,b=t===0||t===u-1?0:t&1?i:-i,x=e===0||e===d-1?0:e&1?i*a:-i*a;for(let e=0;e<l;e++,y++){if(!s[y])continue;let t=m+(_?e>>1:Math.floor((e+.5)*i/l)),a=1,o=1;if(_){let n=Be(_,t,e===0||e===l-1?0:e&1?1:-1,b,x);a=(n&1023)/960,o=(n>>10)/960}let u=s[y]/255,d=ze(Re((Math.sqrt(Math.sqrt(u))-.53)/.45)),h=v[e],g=4*((Math.floor(.83*h+.47*r-.35*c)&127)+128*((Math.floor(.72*c+.64*h+.21*r)&127)+128*(Math.floor(.87*r-.45*h+.33*c)&127))),S=f[g]+d*(f[g+1]-f[g]),C=f[g+2]+(.29+.57*d)*(f[g+3]-f[g+2]),w=(C+o*(S-C))/255,T=n.w*Math.min(.68,Math.max(.091,(1-w)*(.64-.21*o)+.026));u>T&&(p[t]+=a*((u-T)/(1-T)*a)**(.3+.3*a))}}let b=Ie*r*i*a*o/s.length;for(let e=0;e<p.length;e++)e&2047||(yield),p[e]*=b;return p}function He(e,t,n,r,i,a=0,o=e.length/r){let s=1/(2*i+1);for(let c=a;c<o;c++){let a=c%n,o=(c-a)*r+a,l=i;for(let t=0;t<=i;t++)l+=e[o+t*n];let u=o;for(let a=0;a<r;a++,u+=n)t[u]=l*s,l+=(a+i+1<r?e[u+(i+1)*n]:1)-(a>=i?e[u-i*n]:1)}}function*Ue(e,t,n,r,i){let a=e.length/r,o=Math.max(1,Math.floor(2048/r));for(let s=0;s<a;s+=o)He(e,t,n,r,i,s,Math.min(a,s+o)),yield}function*We(e,t,n,r,i){let a=new Float32Array(e.length),o=new Float32Array(a.length);for(let t=0;t<a.length;t++)t&2047||(yield),a[t]=Re(.47+(e[t]-110)/24);for(let e of[5,6])yield*Ue(a,o,1,t,Math.min(t-1,e)),yield*Ue(o,a,t,n,Math.min(n-1,e));yield*Ue(a,o,t*n,r,Math.min(r-1,5)),yield*Ue(o,a,t*n,r,Math.min(r-1,6));for(let e=0;e<a.length;e++){e&2047||(yield);let r=Math.floor(e/t)%n,o=r?a[e-t]:1,s=r<n-1?a[e+t]:1;i[4*e+3]=Math.round(255*Re(.5+3.3*(s-o)))}}function*Ge(e,t,n,r,i){let a=yield*Ve(e,t,n,r),o=a.length,s=new Float32Array(o),c=new Float32Array(o),l=new Float32Array(o),u=new Uint8Array(4*o),d=[t,n,r],f=[1,t,t*n],p=[1/(t*e.scale.x),1/(n*e.scale.y),1/(r*e.scale.z)],m=e=>p.map((t,n)=>Math.min(d[n]-1,Math.max(0,Math.round(e/t)))),h=m(89),g=m(390),_=[0,0,0],v=new Float32Array((2*Math.max(t,n,r)+2)**2),y=.25;for(let e=0;e<r;e++)for(let r=0;r<t;r++){r&31||(yield);let i=0;for(let o=n-1;o>=0;o--){let s=r+t*(o+n*e),c=a[s]*p[1];u[4*s+3]=Le(i+.5*c),i+=c}}let b,x,S,C,w,T,E,D;function O(t){let n=e.turn.x,r=e.turn.y;_[0]=(t.x*n+t.z*r)/p[0],_[1]=t.y/p[1],_[2]=(t.z*n-t.x*r)/p[2],b=+(Math.abs(_[1])>Math.abs(_[0])),Math.abs(_[2])>Math.abs(_[b])&&(b=2),x=(b+1)%3,S=(b+2)%3,C=1/Math.max(1e-12,Math.abs(_[b])),w=_[x]*C,T=_[S]*C,D=_[b]>0,E=d[b]+d[x]+1,v.fill(y)}function k(e,t,n,r){let i=d[b],o=d[x],c=f[x],l=f[S],p=(D?i-1-e:e)*f[b],m=(w<0?i:0)+e*w,h=(T<0?i:0)+e*T,g=Math.floor(m),_=Math.floor(h),O=m-g,k=h-_,A=(1-O)*(1-k),j=O*(1-k),M=(1-O)*k,N=O*k;for(let e=n;e<r;e++){let n=p+e*l,r=g+(_+e)*E;if(t)for(let e=0;e<o;e++,n+=c,r++){if(!a[n])continue;let e=C*a[n];v[r]+=e*A,v[r+1]+=e*j,v[r+E]+=e*M,v[r+E+1]+=e*N}else for(let e=0;e<o;e++,n+=c,r++){let e=A/v[r]+j/v[r+1]+M/v[r+E]+N/v[r+E+1],t=(e<1/y-1e-7?1/e-y:0)+.5*C*a[n];u[4*n]=t?Le(t):0,s[n]=t?Math.exp(-t):1}}}function A(e,i){if(e===0&&O(i),e<4){let t=Math.floor((e+1)*d[b]/4);for(let n=Math.floor(e*d[b]/4);n<t;n++)k(n,!1,0,d[S]),k(n,!0,0,d[S]);return}let a=e<6?h:g;e%2==0?(He(s,c,1,t,a[0]),He(c,l,t,n,a[1])):(He(l,c,t*n,r,a[2]),j(e===5?1:2,0,o))}function j(e,t,n){for(let r=t;r<n;r++)u[4*r+e]=Math.round(255*c[r])}if(i){O(i);let e=Math.max(1,Math.floor(1024/d[x]));for(let t=0;t<d[b];t++)for(let n=0;n<2;n++)for(let r=0;r<d[S];r+=e)k(t,n===1,r,Math.min(r+e,d[S])),yield;for(let e of[h,g]){yield*Ue(s,c,1,t,e[0]),yield*Ue(c,l,t,n,e[1]),yield*Ue(l,c,t*n,r,e[2]);for(let t=0;t<o;t+=4096)j(e===h?1:2,t,Math.min(o,t+4096)),yield}}return{step:A,output:u,w:t,h:n,d:r}}var Ke=e=>G(qe(e));function*qe(e,r){let i=0,a=0,o=0,c=[];for(let t of e){let{volume:e}=t,n=e.width>>1,s=e.height>>1,l=e.depth>>1;i=Math.max(i,n),a=Math.max(a,s),o+=l,c.push(yield*Ge(t,n,s,l,r))}let l=new Uint8Array(4*i*a*o),u=new s(l,i,a,o);u.name=`Cloud · solar depth, local and broad visibility, sky depth`,u.minFilter=u.magFilter=t;let d=new n,f=new n,p=0,m=0,h=!1;function g({output:e,w:t,h:n},r,o,s){let c=o*t*4;for(let u=o;u<s;u++){let o=r+4*i*(u%n+a*Math.floor(u/n));for(let n=0;n<t*4;n++)l[o++]=e[c++]}}function _(){let e=0;for(let t=0;t<c.length;t++){let{output:n,w:r,h:o,d:s}=c[t];r===i&&o===a?l.set(n,e):g(c[t],e,0,o*s),e+=4*i*a*s}d.copy(f),u.needsUpdate=!0,m++}if(r){let e=0;for(let t of c){let n=t.h*t.d;for(let r=0;r<n;r+=32)g(t,e,r,Math.min(n,r+32)),yield;e+=4*i*a*t.d}d.copy(r),u.needsUpdate=!0,m=1}function v(e,t=!1){if(!p&&m&&(t?e.equals(d):e.distanceToSquared(d)<1e-8))return h=!1,!1;let n=t||!m||e.distanceToSquared(d)>.068;n&&(p=0),p||f.copy(e);do{for(let e=0;e<c.length;e++)c[e].step(p,f);if(++p===8)return _(),p=0,h=e.distanceToSquared(d)>=1e-8,!0}while(n);return!1}return{advance:v,texture:u,bricks:c,get pending(){return p?8-p:h?8:0},get writes(){return m}}}var Je={congestus:new URL(``+new URL(`congestus-Bll2adjQ.bin`,import.meta.url).href,``+import.meta.url),supercell:new URL(``+new URL(`supercell-M7KwDGu9.bin`,import.meta.url).href,``+import.meta.url),lenticular:new URL(``+new URL(`lenticular-CYos-Ox_.bin`,import.meta.url).href,``+import.meta.url),"kelvin-helmholtz":new URL(``+new URL(`kelvin-helmholtz-Ce3Lngrb.bin`,import.meta.url).href,``+import.meta.url),mammatus:new URL(``+new URL(`mammatus-Ddn_cAsP.bin`,import.meta.url).href,``+import.meta.url)},Ye=Object.freeze(Object.keys(Je));async function Xe(e){let t=await fetch(e);if(!t.ok)throw Error(`Cloud form request failed (`+t.status+`): `+e);return new Uint8Array(await t.arrayBuffer())}async function Ze(e,{load:t=Xe,worker:n=!0}={}){let r=Ye.indexOf(e);if(r<0)throw RangeError(`Unknown cloud form: `+e);let i=new Uint8Array(await t(new URL(Je[e])));if(i[0]===31&&i[1]===139){let e=new Blob([i]).stream().pipeThrough(new DecompressionStream(`gzip`));i=new Uint8Array(await new Response(e).arrayBuffer())}let[a,o,s,c,l,u,d,f]=i,p=u*d*f,m=c===2&&!(u%2||d%2||f%2);if(a!==65||o!==87||s!==70||!m&&c!==1||l!==r||Math.min(u,d,f)<2||i.length!==8+p+(m?p/4:0))throw TypeError(`Invalid `+e+` density volume`);await Fe(n);let h={kind:e,width:u,height:d,depth:f,data:i.subarray(8,8+p)};return m&&(h.distance=i.subarray(8+p,8+p+p/8),h.material=i.subarray(8+p+p/8)),Object.freeze(h)}var Qe=Symbol(`formSunLoss`),$e=4,et={congestus:1,supercell:.93,lenticular:.43,"kelvin-helmholtz":.81,mammatus:.48},tt=e=>Number.isFinite(e)&&Number.isFinite(Math.fround(e)),nt=e=>tt(e?.x)&&tt(e.y)&&tt(e.z);function rt(e){if(!Array.isArray(e))throw TypeError(`Expected an array of cloud forms`);if(e.length>$e)throw RangeError(`At most four cloud forms per sky`);return Array.from(e,e=>{let{volume:t,position:n,size:r,bearing:a=0,density:o=1,drift:s=1}=e??{},{kind:c,data:l,width:d,height:f,depth:p}=t??{};if(!Ye.includes(c)||!(l instanceof Uint8Array)||![d,f,p].every(e=>Number.isInteger(e)&&e>=2&&e<=255)||l.length!==d*f*p||(t.distance!=null||t.material!=null)&&(d%2||f%2||p%2||!(t.distance instanceof Uint8Array)||!(t.material instanceof Uint8Array)||t.distance.length!==l.length/8||t.material.length!==l.length/8))throw TypeError(`Expected a volume from prepareCloudForm()`);if(!nt(n)||!nt(r)||![r.x,r.y,r.z].every(e=>e>0&&tt(1/e))||!tt(a)||!tt(o)||o<0||o>4||!tt(s)||s<0||s>1)throw RangeError(`Expected finite cloud position, positive size, bearing, density 0–4 and drift 0–1`);let m=a%360*Math.PI/180,h=Math.cbrt(r.x/d*(r.y/f)*(r.z/p)),g=Math.min(512,Math.max(32,h*(c===`congestus`?8.21:10.4))),_=new i(r.x/g,r.y/g,r.z/g,c===`supercell`?.89:0);return c===`lenticular`&&(_.x*=.296,_.z*=.751),{volume:t,grain:_,sunLoss:e[Qe]??0,cells:new i(d,f,p,g),x:n.x,y:n.y,z:n.z,density:o,drift:s,turn:new u(Math.cos(m),Math.sin(m)),scale:new i(1/r.x,1/r.y,1/r.z,et[c])}}).filter(e=>e.density>0)}function it({kind:e,data:n,width:r,height:i,depth:a}){let o=new s(n,r,i,a);return o.name=`Cloud · `+e,o.format=C,o.minFilter=o.magFilter=t,o.needsUpdate=!0,o}function at(){let e=new s(je(),128,128,128);return e.name=`Cloud · billows and filaments`,e.wrapS=e.wrapT=e.wrapR=v,e.magFilter=t,e.minFilter=x,e.generateMipmaps=!0,e.needsUpdate=!0,e}var ot=e=>G(st(e));function*st({distance:e,material:t,width:n,height:r,depth:i}){if(!e)return{data:new Uint8Array([0,255,255,128]),width:1,height:1,depth:1};let a=new Uint8Array(4*e.length),o=n/2;for(let n=0;n<e.length;n++)n&4095||(yield),a[n*4]=e[n],a[n*4+1]=(t[n]>>4)*17,a[n*4+2]=(t[n]&15)*17;return yield*We(e,o,r/2,i/2,a),{data:a,width:o,height:r/2,depth:i/2}}function ct(e,n){let r=it(e),{data:i,width:a,height:o,depth:c}=n??ot(e),l=new s(i,a,o,c);return l.name=`Cloud · distance and material`,l.minFilter=l.magFilter=t,l.needsUpdate=!0,{profile:r,bounds:l,dispose(){r.dispose(),l.dispose()}}}function lt(e,t,r){let a=e.formNoise={value:null},o=e.formLightGrid={value:null},s=e.formAtlas={value:new i},c=e.formSunLoss={value:new i(0,0,0,0)},l=[],d=t,f=new Map,p=null,m=0,h=null;function g(e,t=null){m++,h?.lights?.texture.dispose(),h=t,d=e}async function _(e,t,r){let i=rt(e);if(!nt(t))throw TypeError(`Expected a finite light direction`);let a=new n().copy(t);if(Math.abs(a.lengthSq()-1)>.001)throw RangeError(`Expected a unit light direction`);return v(i,a,r)}async function v(e,t,n){let r=++m,i=()=>r===m,a=new Map;if(e.length){await Fe(!0);for(let{volume:t}of e){if(!i())return!1;a.has(t)||a.set(t,await K(st(t),n,i))}}let o=e.length?await K(qe(e,t),n,i):null;return i()?(g(e,{lights:o,support:a}),!0):(o?.texture.dispose(),!1)}for(let t=0;t<$e;t++)e[`formData`+t]={value:null},e[`formBounds`+t]={value:null},e[`formCells`+t]={value:new i},e[`formGrain`+t]={value:new i},e[`formMap`+t]={value:new i},e[`formCentre`+t]={value:new i},e[`formTurn`+t]={value:new u},e[`formScale`+t]={value:new i};let y=0,b=0;return{get count(){return l.length},get attenuated(){return c.value.lengthSq()>0},get pending(){return p?.pending??0},get writes(){return p?.writes??0},finish(){return p?.advance(e.sunDir.value,!0)},prepare:_,initialize:()=>v(t),replace(e){g(rt(e))},sync(t){if(d){let n=!!h||l.length!==d.length||d.some((e,t)=>{let n=l[t];return e.volume!==n.volume||e.density!==n.density||!e.turn.equals(n.turn)||!e.scale.equals(n.scale)});l=d,d=null,y=t.x,b=t.z,l.length&&!a.value?(a.value=at(),r.isWebGLRenderer?te(r,a.value):ne(r,a.value)):!l.length&&a.value&&(a.value.dispose(),a.value=null);let i=new Map;c.value.set(0,0,0,0);for(let t=0;t<$e;t++){let n=l[t],r=e[`formData`+t],a=e[`formBounds`+t];if(!n){r.value=a.value=null;continue}c.value.setComponent(t,n.sunLoss*n.density);let{volume:o,turn:s,scale:u,grain:d,cells:p}=n,m=i.get(o)??f.get(o)??ct(o,h?.support.get(o));i.set(o,m),r.value=m.profile,a.value=m.bounds,e[`formCells`+t].value.copy(p),e[`formGrain`+t].value.copy(d),e[`formTurn`+t].value.copy(s),e[`formScale`+t].value.copy(u)}for(let[e,t]of f)i.has(e)||t.dispose();if(f=i,n&&(p?.texture.dispose(),p=h?h.lights:l.length?Ke(l):null,o.value=p?.texture??null,p)){let{width:t,height:n,depth:r}=o.value.image;s.value.set(1/t,1/n,1/r,0);let i=0;for(let t=0;t<l.length;t++){let{w:n,h:r,d:a}=p.bricks[t];e[`formMap`+t].value.set(n,r,a,i),i+=a}}h=null}for(let n=0;n<l.length;n++){let{x:r,y:i,z:a,drift:o,density:s}=l[n];e[`formCentre`+n].value.set(r+(y-t.x)*o,i,a+(b-t.z)*o,s)}return p?.advance(e.sunDir.value)},dispose(){for(let e of f.values())e.dispose();a.value?.dispose(),a.value=null,p?.texture.dispose(),p=null,o.value=null,f.clear(),l=[],g(null)}}}function ut(e){let{view:n,sun:r,back:i}=Y,a=new s(e,n,r,i);return a.name=`Daylight · view, sun and azimuth`,a.minFilter=a.magFilter=t,a.needsUpdate=!0,a}function dt(e,n){let r=new s(e,n,n,n);return r.name=`Cumulus · density and convection`,r.format=y,r.wrapS=r.wrapT=r.wrapR=v,r.magFilter=t,r.minFilter=x,r.generateMipmaps=!0,r.needsUpdate=!0,r}function ft({daylight:e,noise:n}){let r=D(),i=new d(r.data,r.width,r.height);i.minFilter=i.magFilter=t,i.wrapS=i.wrapT=v,i.needsUpdate=!0;let a=dt(n,96),o=ut(e);return{volume:{value:a},daylight:{value:o},coverage:i,dispose(){i.dispose(),a.dispose(),o.dispose()}}}var pt=e=>`
 uniform vec4 strata,aloft,drySlot,showerCell;
 uniform float midCover,greenCast;
 vec2 layerAxes(vec2 p){
@@ -299,9 +299,9 @@ vec2 cloudGrain(vec3 uv,float level){
   return textureLod(cloudNoise,uv,level).rg;
 }
 vec2 weatherUV(vec3 p){
-  return (p.xz+vec2(${z})*p.y)/${V}+vec2(${T});
+  return (p.xz+vec2(${B})*p.y)/${V}+vec2(${T});
 }
-float rainCell(float alpha){return smoothstep(${E},${B},alpha);}
+float rainCell(float alpha){return smoothstep(${E},${ee},alpha);}
 float weatherAt(vec3 p){
   return textureLod(weatherFieldMap,weatherUV(p),0.).r;
 }
@@ -507,7 +507,7 @@ float cloudDensity(vec3 p,float h,float level,bool fine){
   }
   return sum;
 }
-`,wt=(e,t)=>(e?pt(t):St(t))+Ct,Tt=.0061,Et=Object.freeze({stop:126,extinction:.06,broad:.098}),Dt=[.009,.015,.037],Ot=[.003,.0075,.026],kt=Math.PI*Tt*Tt,At=le(null,-.19);function jt(e,t,n,r,i){if(t>.15)return 1;let a=Math.min(Z.top,Math.max(0,e*.001)),o=Math.sqrt(a*(2*Z.radius+a))/(Z.radius+a),s=Math.min(1,(t+o)/Tt);if(s<=-1)return 0;let c=Math.sqrt(1-s*s),l=Math.acos(-s)+s*c,u=t+2*Tt*c**3/(3*l);return ue(a,u,48,i,0,r),l/Math.PI*Math.min(1,n*i[0]/(kt*21))}var Mt=.012,Nt=(.75*Math.PI/180)**2,Pt=1-Z.scatteringAlbedo*Z.g**2,Ft=Z.g/(1+Z.g),It=3*Ft,Lt=2.5*Ft*Ft;function Rt(e,t,n,r,i){ue(t,n,48,e,0,i);for(let t=0;t<3;t++)e[t]*=r/(4*Math.PI)}function zt(e,t,n,r,i,a){Rt(e,n,r,i,a);for(let o=0;o<2;o++){let s=3*o;if(r>-.13&&r<.25){let e=Mt*Math.min(1,(.25-r)*10);ue(n,r+(o?e:-e),48,t,s,a);for(let e=0;e<3;e++)t[s+e]*=i/(4*Math.PI)}else t.set(e,s)}}function Bt(e){return e<=25?Math.max(0,e-10)**2/30:15-Math.max(0,40-e)**2/30}function Vt(e,t,n,r,i,a){let o=Math.min(n,r),s=Math.abs(r-n),c=-8*Math.exp(-o/8)*Math.expm1(-s/8),l=-1.2*Math.exp(-o/1.2)*Math.expm1(-s/1.2),u=Math.abs(Bt(n)-Bt(r));for(let r=0;r<3;r++){let o=c*Z.rayleigh[r]+u*Z.ozone[r];a?e[t+r]=o+Pt*l*i.extinction[r]:s>1e-6?e[t+r]=.001*(o+l*i.extinction[r])/s:e[t+r]=.001*(Z.rayleigh[r]*Math.exp(-n/8)+i.extinction[r]*Math.exp(-n/1.2))}}var Ht=[Math.sqrt(1/6),Math.sqrt(.5),Math.sqrt(5/6)],Ut=[.92387953,.38268343,-.38268343,-.92387953],Wt=[1.474,1.8504,1.91198].map(e=>e/1.553),Gt=[3,1,2],Kt=[...Z.rayleigh,Z.rayleigh[0]*(630/680)**4],qt=[...Z.ozone,65e-5];function Jt(e,t){e.fraction=Math.exp(-.785*t/8);for(let t=0;t<3;t++){let n=8*e.fraction*Kt[Gt[t]],r=e=>Math.exp(-.5*n/e);e.escape[t]=.17392742*(r(.06943184)+r(.93056816))+.32607258*(r(.33000948)+r(.66999052)),e.back[t]=.5*(1-Math.exp(-2*n))}}var Yt=Array.from({length:12},(e,t)=>{let n=(t+.5)/12,r=-8*Math.log(1-n);return{z:r,molecules:8*n,dust:1.2*(1-Math.exp(-r/1.2)),ozone:Bt(r)}});function Xt(e,t,n,r,i){e.fill(0);for(let{z:n,molecules:a,dust:o,ozone:s}of Yt){ue(n,t,32,i,0,r);for(let t=0;t<4;t++){let n=r.rayleigh[t],c=n*i[t];e[t]+=c,e[t+4]+=c*(a*n+o*r.extinction[t]+s*r.ozone[t])}}for(let t=0;t<4;t++)e[t+4]/=e[t]||1,e[t]*=8/Yt.length*n*3/(16*Math.PI)}function Zt(e,t,n){let r=Math.min(1,Math.max(0,(n-e)/(t-e)));return r*r*(3-2*r)}var Qt=Math.log(1-Z.g),$t={escape:[],back:[]};Jt($t,0);var en=e=>Zt(.06,.53,e),tn=e=>Math.log(Math.max(.001,1-e));function nn(e,t,n,r,i){let{profile:a,sky:o,clear:s,moments:c,upper:l,gas:u,surface:d}=i,{diffuse:f,screen:p,column:m,crest:h,fairDay:g,returnDepth:_,aerosol:v}=e,y=en(r),b=Zt(0,1-Pt,y),x=1-b,S=b*y*(.75-a.groundAlbedo),C=1-g,w=1.2*(1-Math.exp(-n/1.2));p[1]=1/Math.max(.15,t),p[2]=Zt(-.02,.04,t),p[0]=tn(y)+x*p[2]*Qt;let T=p[2]*(1-Math.exp(p[0]*(p[1]+1.5)));for(let e=0;e<3;e++){if(f[e]=s[e],!T){m[e]=m[e+3]=m[e+6]=v[e]=0,_[e]=8*Z.rayleigh[e];continue}let n=S*(.5*o[e]+2*Math.max(t,0)*h[e]),r=.5*(1-Math.exp(-16*Z.rayleigh[e])),i=Math.fround(Math.max(0,s[e]+n)/(1-S*r)),p=Gt[e],y=Wt[e],E=s[e]*(b+x/$t.escape[e])+n*l.fraction/l.escape[e],D=Math.max(0,E)/(1-S*l.back[e]);m[e]=C*c[e]+g*y*c[p],m[e+3]=C*c[e+4]+g*c[p+4];let O=x*1.2*(C*a.extinction[e]+g*u.extinction[p]),k=8*(C*Z.rayleigh[e]+g*Kt[p])+O*Pt,A=1-O*(1-Z.scatteringAlbedo)/k;m[e+6]=(C*i+g*y*D)*A,_[e]=k;let j=C*d[e]+g*y*d[p],M=O*Z.scatteringAlbedo*(1-Z.g**2);v[e]=Math.min(m[e+6],j*M/k);let N=b*c[e]+x*m[e],P=b*i+x*m[e+6],F=b*8*Z.rayleigh[e]+x*k,ee=Math.max(0,b*c[4+e]+x*m[e+3]-w*a.extinction[e]),I=0;for(let n of Ht){let r=1/Math.sqrt(n*n+.0025),i=n*n*t*t+.5*(1-n*n)*(1-t*t),a=It*n*t+Lt*(3*i-1),o=P+x*v[e]*a;I+=N*(1+i)*r*Math.exp(-ee*r)+o*(1-Math.exp(-F*r))}f[e]+=T*(I/Ht.length-s[e])}}function rn(e){let t=oe(e),n={extinction:t.extinction.map(e=>Pt*e)},r={rayleigh:Kt,ozone:qt,extinction:[...t.extinction,t.extinction[0]*(630/680)**1.3]},i={fraction:1,escape:[1,1,1],back:[0,0,0]},a=new Float32Array(8),o=Z.rayleigh.map(e=>8*e),s=[0,0,0],c=[0,0,0],l=[0,0,0],u=[0,0,0],d=[0,0,0],f=[0,0,0,0],p=[0,0,0],m=[0,0,0],h=[0,0,0],g=new Float32Array(9),_=new Float32Array(9),v=new Float32Array(9),y=[0,0,0],b=[0,0,0,0],x=[0,0,0],S=[0,0,0],C=[0,0,0,0],w=[0,0,0],T={profile:t,sky:x,clear:S,moments:a,upper:i,gas:r,surface:C},E={fairDay:0,aureole:310,returnDepth:o,aerosol:w,column:v,eyeLoss:y,screen:b,beam:s,broad:p,base:m,crest:h,middle:c,ice:l,midPaths:g,icePaths:_,diffuse:u,horizon:d,gain:0,loss:0,disc:0,nightGain:0,sheetDepth:0},D,O,k,A,j,N,F,ee;return function(o,u,v,w=!1,I,L=0,R=0,z=0){let B=Zt(0,.15,R),V=Math.max(Zt(.5,.64,L),B),H=V===1?L:z+(L-z)*V,te=E.fairDay;E.fairDay=Zt(.12,.32,o)*(1-Zt(.4,.64,H))*(1-B);let U=Nt*(1+4*(Z.scatteringAlbedo*1.2*t.extinction[1]/Math.max(.15,o)));E.aureole=1/((1-E.fairDay)/310+.5*E.fairDay*U);let ne=I?.x??M(u),W=I?.y??P(u),re=.55*u,G=Math.max(0,v*.001),K=o!==D||O!==u,q=k!==v;o!==D&&(E.gain=le(null,o));let J=E.gain;if(o!==D||q){E.disc=jt(v,o,J,t,f);let e=Math.sqrt(G*(2*Z.radius+G))/(Z.radius+G),n=Zt(-.0061,Tt,-o-e);E.sheetDepth=n*Z.scatteringAlbedo*t.extinction[1]*1.2*Math.exp(-G/1.2)}if(O!==u&&Jt(i,u),(q||O!==u)&&(Vt(y,0,re,G,t,!1),E.loss=y[1],k=v),w?(o===D&&A&&j===ne||zt(c,g,ne*.001,o,J,t),(q||!A||j!==ne)&&Vt(g,6,ne*.001,G,t,!0)):A&&(c.fill(0),g.fill(0)),(o!==D||N!==W)&&zt(l,_,W*.001,o,J,t),(q||N!==W)&&Vt(_,6,W*.001,G,t,!0),A=w,j=ne,N=W,K&&(Rt(s,re,o,J,t),Rt(p,re,o,J,n),Rt(m,.307*u,o,J,t),Rt(h,.785*u,o,J,t),O=u),o!==D){D=o,o>-.02&&Xt(a,o,J,r,f),E.nightGain=Math.min(1,J/At),ie(e.daylight,0,o,0,d),x.fill(0);for(let t of Ht)for(let n of Ut){ie(e.daylight,t,o,n,f);for(let e=0;e<3;e++)x[e]+=f[e]}ue(0,o,48,f,0,r);for(let e=0;e<4;e++)C[e]=f[e]*J/(4*Math.PI);for(let e=0;e<3;e++){x[e]*=J/(Ht.length*Ut.length);let n=t.groundAlbedo*(x[e]+J*f[e]*Math.max(0,o)/Math.PI);S[e]=.5*(x[e]+n),d[e]*=J}}if((K||ee!==H||te!==E.fairDay)&&(ee=H,nn(E,o,re,H,T)),K||F!==L){F=L;let e=tn(en(L));b[3]=b[2]*(1-Math.exp(e*(b[1]+1.5)))}return E}}var an=`
+`,wt=(e,t)=>(e?pt(t):St(t))+Ct,Tt=.0061,Et=Object.freeze({stop:126,extinction:.06,broad:.098}),Dt=[.009,.015,.037],Ot=[.003,.0075,.026],kt=Math.PI*Tt*Tt,At=le(null,-.19);function jt(e,t,n,r,i){if(t>.15)return 1;let a=Math.min(Z.top,Math.max(0,e*.001)),o=Math.sqrt(a*(2*Z.radius+a))/(Z.radius+a),s=Math.min(1,(t+o)/Tt);if(s<=-1)return 0;let c=Math.sqrt(1-s*s),l=Math.acos(-s)+s*c,u=t+2*Tt*c**3/(3*l);return ue(a,u,48,i,0,r),l/Math.PI*Math.min(1,n*i[0]/(kt*21))}var Mt=.012,Nt=(.75*Math.PI/180)**2,Pt=1-Z.scatteringAlbedo*Z.g**2,Ft=Z.g/(1+Z.g),It=3*Ft,Lt=2.5*Ft*Ft;function Rt(e,t,n,r,i){ue(t,n,48,e,0,i);for(let t=0;t<3;t++)e[t]*=r/(4*Math.PI)}function zt(e,t,n,r,i,a){Rt(e,n,r,i,a);for(let o=0;o<2;o++){let s=3*o;if(r>-.13&&r<.25){let e=Mt*Math.min(1,(.25-r)*10);ue(n,r+(o?e:-e),48,t,s,a);for(let e=0;e<3;e++)t[s+e]*=i/(4*Math.PI)}else t.set(e,s)}}function Bt(e){return e<=25?Math.max(0,e-10)**2/30:15-Math.max(0,40-e)**2/30}function Vt(e,t,n,r,i,a){let o=Math.min(n,r),s=Math.abs(r-n),c=-8*Math.exp(-o/8)*Math.expm1(-s/8),l=-1.2*Math.exp(-o/1.2)*Math.expm1(-s/1.2),u=Math.abs(Bt(n)-Bt(r));for(let r=0;r<3;r++){let o=c*Z.rayleigh[r]+u*Z.ozone[r];a?e[t+r]=o+Pt*l*i.extinction[r]:s>1e-6?e[t+r]=.001*(o+l*i.extinction[r])/s:e[t+r]=.001*(Z.rayleigh[r]*Math.exp(-n/8)+i.extinction[r]*Math.exp(-n/1.2))}}var Ht=[Math.sqrt(1/6),Math.sqrt(.5),Math.sqrt(5/6)],Ut=[.92387953,.38268343,-.38268343,-.92387953],Wt=[1.474,1.8504,1.91198].map(e=>e/1.553),Gt=[3,1,2],Kt=[...Z.rayleigh,Z.rayleigh[0]*(630/680)**4],qt=[...Z.ozone,65e-5];function Jt(e,t){e.fraction=Math.exp(-.785*t/8);for(let t=0;t<3;t++){let n=8*e.fraction*Kt[Gt[t]],r=e=>Math.exp(-.5*n/e);e.escape[t]=.17392742*(r(.06943184)+r(.93056816))+.32607258*(r(.33000948)+r(.66999052)),e.back[t]=.5*(1-Math.exp(-2*n))}}var Yt=Array.from({length:12},(e,t)=>{let n=(t+.5)/12,r=-8*Math.log(1-n);return{z:r,molecules:8*n,dust:1.2*(1-Math.exp(-r/1.2)),ozone:Bt(r)}});function Xt(e,t,n,r,i){e.fill(0);for(let{z:n,molecules:a,dust:o,ozone:s}of Yt){ue(n,t,32,i,0,r);for(let t=0;t<4;t++){let n=r.rayleigh[t],c=n*i[t];e[t]+=c,e[t+4]+=c*(a*n+o*r.extinction[t]+s*r.ozone[t])}}for(let t=0;t<4;t++)e[t+4]/=e[t]||1,e[t]*=8/Yt.length*n*3/(16*Math.PI)}function Zt(e,t,n){let r=Math.min(1,Math.max(0,(n-e)/(t-e)));return r*r*(3-2*r)}var Qt=Math.log(1-Z.g),$t={escape:[],back:[]};Jt($t,0);var en=e=>Zt(.06,.53,e),tn=e=>Math.log(Math.max(.001,1-e));function nn(e,t,n,r,i){let{profile:a,sky:o,clear:s,moments:c,upper:l,gas:u,surface:d}=i,{diffuse:f,screen:p,column:m,crest:h,fairDay:g,returnDepth:_,aerosol:v}=e,y=en(r),b=Zt(0,1-Pt,y),x=1-b,S=b*y*(.75-a.groundAlbedo),C=1-g,w=1.2*(1-Math.exp(-n/1.2));p[1]=1/Math.max(.15,t),p[2]=Zt(-.02,.04,t),p[0]=tn(y)+x*p[2]*Qt;let T=p[2]*(1-Math.exp(p[0]*(p[1]+1.5)));for(let e=0;e<3;e++){if(f[e]=s[e],!T){m[e]=m[e+3]=m[e+6]=v[e]=0,_[e]=8*Z.rayleigh[e];continue}let n=S*(.5*o[e]+2*Math.max(t,0)*h[e]),r=.5*(1-Math.exp(-16*Z.rayleigh[e])),i=Math.fround(Math.max(0,s[e]+n)/(1-S*r)),p=Gt[e],y=Wt[e],E=s[e]*(b+x/$t.escape[e])+n*l.fraction/l.escape[e],D=Math.max(0,E)/(1-S*l.back[e]);m[e]=C*c[e]+g*y*c[p],m[e+3]=C*c[e+4]+g*c[p+4];let O=x*1.2*(C*a.extinction[e]+g*u.extinction[p]),k=8*(C*Z.rayleigh[e]+g*Kt[p])+O*Pt,A=1-O*(1-Z.scatteringAlbedo)/k;m[e+6]=(C*i+g*y*D)*A,_[e]=k;let j=C*d[e]+g*y*d[p],M=O*Z.scatteringAlbedo*(1-Z.g**2);v[e]=Math.min(m[e+6],j*M/k);let N=b*c[e]+x*m[e],P=b*i+x*m[e+6],F=b*8*Z.rayleigh[e]+x*k,I=Math.max(0,b*c[4+e]+x*m[e+3]-w*a.extinction[e]),L=0;for(let n of Ht){let r=1/Math.sqrt(n*n+.0025),i=n*n*t*t+.5*(1-n*n)*(1-t*t),a=It*n*t+Lt*(3*i-1),o=P+x*v[e]*a;L+=N*(1+i)*r*Math.exp(-I*r)+o*(1-Math.exp(-F*r))}f[e]+=T*(L/Ht.length-s[e])}}function rn(e){let t=oe(e),n={extinction:t.extinction.map(e=>Pt*e)},r={rayleigh:Kt,ozone:qt,extinction:[...t.extinction,t.extinction[0]*(630/680)**1.3]},i={fraction:1,escape:[1,1,1],back:[0,0,0]},a=new Float32Array(8),o=Z.rayleigh.map(e=>8*e),s=[0,0,0],c=[0,0,0],l=[0,0,0],u=[0,0,0],d=[0,0,0],f=[0,0,0,0],p=[0,0,0],m=[0,0,0],h=[0,0,0],g=new Float32Array(9),_=new Float32Array(9),v=new Float32Array(9),y=[0,0,0],b=[0,0,0,0],x=[0,0,0],S=[0,0,0],C=[0,0,0,0],w=[0,0,0],T={profile:t,sky:x,clear:S,moments:a,upper:i,gas:r,surface:C},E={fairDay:0,aureole:310,returnDepth:o,aerosol:w,column:v,eyeLoss:y,screen:b,beam:s,broad:p,base:m,crest:h,middle:c,ice:l,midPaths:g,icePaths:_,diffuse:u,horizon:d,gain:0,loss:0,disc:0,nightGain:0,sheetDepth:0},D,O,k,A,j,N,F,I;return function(o,u,v,w=!1,L,R=0,z=0,B=0){let ee=Zt(0,.15,z),V=Math.max(Zt(.5,.64,R),ee),H=V===1?R:B+(R-B)*V,te=E.fairDay;E.fairDay=Zt(.12,.32,o)*(1-Zt(.4,.64,H))*(1-ee);let U=Nt*(1+4*(Z.scatteringAlbedo*1.2*t.extinction[1]/Math.max(.15,o)));E.aureole=1/((1-E.fairDay)/310+.5*E.fairDay*U);let ne=L?.x??M(u),W=L?.y??P(u),re=.55*u,G=Math.max(0,v*.001),K=o!==D||O!==u,q=k!==v;o!==D&&(E.gain=le(null,o));let J=E.gain;if(o!==D||q){E.disc=jt(v,o,J,t,f);let e=Math.sqrt(G*(2*Z.radius+G))/(Z.radius+G),n=Zt(-.0061,Tt,-o-e);E.sheetDepth=n*Z.scatteringAlbedo*t.extinction[1]*1.2*Math.exp(-G/1.2)}if(O!==u&&Jt(i,u),(q||O!==u)&&(Vt(y,0,re,G,t,!1),E.loss=y[1],k=v),w?(o===D&&A&&j===ne||zt(c,g,ne*.001,o,J,t),(q||!A||j!==ne)&&Vt(g,6,ne*.001,G,t,!0)):A&&(c.fill(0),g.fill(0)),(o!==D||N!==W)&&zt(l,_,W*.001,o,J,t),(q||N!==W)&&Vt(_,6,W*.001,G,t,!0),A=w,j=ne,N=W,K&&(Rt(s,re,o,J,t),Rt(p,re,o,J,n),Rt(m,.307*u,o,J,t),Rt(h,.785*u,o,J,t),O=u),o!==D){D=o,o>-.02&&Xt(a,o,J,r,f),E.nightGain=Math.min(1,J/At),ie(e.daylight,0,o,0,d),x.fill(0);for(let t of Ht)for(let n of Ut){ie(e.daylight,t,o,n,f);for(let e=0;e<3;e++)x[e]+=f[e]}ue(0,o,48,f,0,r);for(let e=0;e<4;e++)C[e]=f[e]*J/(4*Math.PI);for(let e=0;e<3;e++){x[e]*=J/(Ht.length*Ut.length);let n=t.groundAlbedo*(x[e]+J*f[e]*Math.max(0,o)/Math.PI);S[e]=.5*(x[e]+n),d[e]*=J}}if((K||I!==H||te!==E.fairDay)&&(I=H,nn(E,o,re,H,T)),K||F!==R){F=R;let e=tn(en(R));b[3]=b[2]*(1-Math.exp(e*(b[1]+1.5)))}return E}}var an=`
 vec3 nightAir(float h,float above){
   return mix(vec3(${Dt}),vec3(${Ot}),max(above,smoothstep(.0,.16,h)))*airNight;
 }
@@ -683,8 +683,8 @@ vec3 lightCloud(float depth,float density,float h,vec4 phase,float front,float s
     lightMix.y*(penetration.y*.72+.22*h+rim*.09*penetration.y));
   return mix(light,lunar,night);
 }
-`,hn=e=>`
-vec3 lightCloud(float depth,float density,float h,vec4 phase,float front,float sunGain,float ceiling){
+`,hn=(e,t)=>`
+vec3 lightCloud(float depth,float density,float h,vec4 phase,float front,float sunGain,float ceiling${t?`,float skyWeight`:``}){
   float bank=strata.z*smoothstep(.31,.73,cloud);
   float floorLight=smoothstep(.07,.59,h);
   float lid=smoothstep(.04,.88,ceiling);
@@ -697,7 +697,19 @@ vec3 lightCloud(float depth,float density,float h,vec4 phase,float front,float s
   float rim=phase.y*(1.48-.88*density);
   float spread=(1.85+rim*(.87-.43*strata.z))*profile+.65*(1.-through);
   float body=1.-.81*bank*(.43+.57*lid);
-  vec3 ambient=skyDiffuse*mix(1.,.51+.82*floorLight,profile);
+  ${t?`// A remote shadow still receives light from other directions.
+  // Approximate the lower hemisphere with the ground return. Split
+  // the upper one between the horizon, open sky and sunlit neighbours.
+  // The broader order still penetrates according to the local column.
+  vec3 fill=skyDiffuse;
+  if(skyWeight<1.){
+    vec3 ground=(baseBeam*(4.*max(0.,dot(solarDir,skyAxis)))+.54*skyDiffuse)*groundAlbedo;
+    float skyView=(1.-lid)*(.42+.58*floorLight);
+    vec3 overhead=mix(.5*broadBeam,skyDiffuse,skyView);
+    vec3 shade=.5*ground+.25*horizonColor+.125*overhead+broadBeam*(.15+.115*soft);
+    fill=mix(shade,skyDiffuse,skyWeight);
+  }
+  vec3 ambient=fill`:`vec3 ambient=skyDiffuse`}*mix(1.,.51+.82*floorLight,profile);
   ambient*=mix(vec3(1.),vec3(.36,.66,.82),bank);
   ambient*=body*(1.-.42*lid);
   vec3 sun=mix(baseBeam,crestBeam,clamp(h,0.,1.));
@@ -725,7 +737,7 @@ vec3 lightCloud(float depth,float density,float h,vec4 phase,float front,float s
     lightMix.y*(soft*.72+.22*h+rim*.09*through));
   return mix(lit,lunar,night);
 }
-`,gn=(e,t)=>pn+(e?hn(t):mn(t)),_n=`
+`,gn=(e,t,n=0)=>pn+(e?hn(t,n):mn(t)),_n=`
 uniform highp sampler3D formNoise;
 vec3 grainPosition(vec3 q,vec4 tiles){
   vec3 uv=(q-.5)*tiles.xyz;
@@ -756,7 +768,14 @@ float formSample(vec3 q,vec4 tiles,float amount,float profile,vec4 block,float l
   vec4 grain=textureLod(formNoise,grainPosition(q,tiles),level);
   return formErosion(profile,block,amount,grain,nearWeight);
 }
-`,vn=(e,t)=>Array.from({length:e},(e,n)=>t(n)).join(``);function yn(e,t=!1){return e?`
+`,vn=(e,t)=>Array.from({length:e},(e,n)=>t(n)).join(``),yn=`
+float bankVisibility(vec3 q,vec3 dims,vec3 scale,float wide){
+  vec3 radius=min(dims-1.,floor(390.*scale*dims+.5));
+  vec3 cell=clamp(q*dims-.5,vec3(0.),dims-1.);
+  vec3 weight=(1.+min(cell,radius)+min(dims-1.-cell,radius))/(1.+radius*2.);
+  return max(0.,1.-(1.-wide)/(weight.x*weight.y*weight.z));
+}
+`;function bn(e,t=!1,n=!1){return e?`
 uniform highp sampler3D formLightGrid;
 uniform vec4 formAtlas;
 ${vn(e,e=>`${t?``:`uniform highp sampler3D formData${e};
@@ -799,7 +818,20 @@ float formColumn(vec3 p){
   return optical;
 }
 `:`
-${_n}
+${_n}${n?yn:``}
+// Evaporation at the supercell's base leaves a low veil between scraps
+// of denser water. Shear the noise in box space so it moves with the wall.
+float formSkirt(vec3 q,float range){
+  if(range>=1.08)return 1.;
+  vec3 uv=vec3(q.x*4.43+q.z*.38-q.y*2.7,q.z*2.05,q.y*4.38+q.x*.47);
+  vec4 eddy=textureLod(formNoise,uv,1.);
+  float billow=.65*eddy.x+.35*eddy.y;
+  float level=(q.y-.08)*5.4+billow+.62*(eddy.w-.44);
+  float water=.001+.006*billow+.4*smoothstep(.65,1.02,level);
+  // Fade optical thickness gradually as the box recedes past one width.
+  float weight=(1.-smoothstep(.95,1.08,range))*(1.-smoothstep(.112,.165,q.y));
+  return pow(water,weight);
+}
 // The first part of the solar path is marched with detail. The lookup
 // starts *after* that part to avoid counting the first two samples twice.
 // Other boxes intercept the light even when the point lies outside them.
@@ -845,13 +877,13 @@ vec4 formLighting(vec3 p,float footprint,float eye,vec4 centreWater){
     // a grazing boundary. Limit this correction to varying densities
     // and partially transmitting columns. Preserve solid shadows.
     light.r+=farLight.r*(1.-.30*variation*max(0.,1.-.25*farLight.r));
-    if(hit${e}.x<=0.){
-      light.g*=sky${e}.g;
-      light.b*=sky${e}.b;
-    }else{
-      light.g*=farLight.g;
-      light.b*=farLight.b;
-    }
+    vec2 spread=hit${e}.x<=0.?sky${e}.gb:farLight.gb;${n?`
+    if(spread.y>0.&&spread.y<1.&&dot(centreWater,vec4(1.))==0.){
+      vec3 entry=pos${e}+dir${e}*max(0.,hit${e}.x);
+      spread.y=bankVisibility(entry,formMap${e}.xyz,formScale${e}.xyz,spread.y);
+    }`:``}
+    light.g*=spread.x;
+    light.b*=spread.y;
   }
   `)}
   return light;
@@ -881,7 +913,7 @@ vec2 formEvent(float cursor,vec2 interval,vec2 state){
   return vec2(min(state.x,interval.y),state.y+1.);
 }
 `}
-`:``}var bn=3.5;function xn(e){return`
+`:``}var xn=3.5;function Sn(e,t=!1){return`
     vec2 bank=bounds.xy;
     if(cloud<=0.&&stormTiming.y<=0.&&vortexDisc.w<=0.)bank.y=bank.x;
     float bankRate=1./max(.0001,span);
@@ -932,7 +964,11 @@ vec2 formEvent(float cursor,vec2 interval,vec2 state){
         samples=max(1.,ceil(width/(unit*depth*(depth+width))));
         bankStep=projectedStride(depth,unit);
       }
-      float bankLeft=bankStep;
+      float bankLeft=bankStep;${t?`
+      // Bring in the longest cells first on a climb or a grazing ray.
+      // Never rewind a span that contains a placed volume.
+      float bankDetail=inBank&&!inForm&&layerScale>1.?overBank*smoothstep(.05,.15,-h):0.;
+      float dryWidth=0.,fineStride=0.;`:``}
       // Keep one last step for each remaining bank cell.
       float reserve=inBank?samples-1.:0.;
       float frontEdge=start;
@@ -957,10 +993,11 @@ vec2 formEvent(float cursor,vec2 interval,vec2 state){
           // steps there, keeping the minimum rate at all interfaces.
           float budget=(cursor-frontEdge)/max(1.,float(1536-i)-reserve);
           stepSize=min(bankLeft,max(budget,max(adaptive,denseStep)));
-        }
+        }${t?`else if(fineStride>0.)stepSize=min(stepSize,fineStride);`:``}
         stepSize=min(stepSize,cursor-frontEdge);
         float nearby=1.-smoothstep(70.,150.,frontEdge);
-        float phase=.054+.892*fract(n+jitter*max(roam,nearby));
+        float phase=fract(n+jitter*max(roam,nearby));
+        ${t?`if(fineStride==0.)`:``}phase=.054+.892*phase;
         float distance=frontEdge+stepSize*phase;
         vec4 local=vec4(0.);
         vec4 centreWater=vec4(0.);
@@ -971,13 +1008,17 @@ vec2 formEvent(float cursor,vec2 interval,vec2 state){
             vec3 q=localEye${e}+localRay${e}*distance;
             vec4 block=textureLod(formBounds${e},q,0.);
             float signedVoxels=(block.r*255.-110.)*.25;
-            float sdf=signedVoxels-${bn};
+            float sdf=signedVoxels-${xn};
             skip=min(skip,sdf*metres${e});
             if(sdf<0.){
               float profile=textureLod(formData${e},q,0.).r;
               if(profile>.091*formScale${e}.w){
                 float mip=max(0.,log2(max(.001,distance*halfPixel*128./formCells${e}.w)));
                 float water=formSample(q,formGrain${e},formScale${e}.w,profile,block,mip,nearby);
+                // Only supercells have a downwind stretch (grain.w).
+                if(formGrain${e}.w>0.&&q.y<.165&&water>0.){
+                  water*=formSkirt(q,length(origin-formCentre${e}.xyz)*formScale${e}.x);
+                }
                 centreWater.${`xyzw`[e]}=water;
                 local+=water*formCentre${e}.w*vec4(1.,profile,2.*block.a-1.,max(0.,-signedVoxels));
               }
@@ -1008,7 +1049,7 @@ vec2 formEvent(float cursor,vec2 interval,vec2 state){
             reserve=max(0.,reserve-1.);
             if(layerScale>1.)bankStep=projectedStride(anchor+(frontEdge-bank.x),unit);
             else bankStep+=growth;
-            bankLeft=bankStep;
+            bankLeft=bankStep;${t?`fineStride=0.;`:``}
           }
         }
         denseStep=(1.+4.*smoothstep(.65,.97,local.y))*(1.+1.6*within);
@@ -1039,7 +1080,7 @@ vec2 formEvent(float cursor,vec2 interval,vec2 state){
           weighted=vec4(0.);
           waterSum=vec4(0.);
           atLight=0.;
-        }`}var Sn=`
+        }`}var Cn=`
 float cloudLobe(float cosine,float g){
   float v=1.+g*g-2.*g*cosine;
   return (1.-g*g)/(v*sqrt(v));
@@ -1047,11 +1088,11 @@ float cloudLobe(float cosine,float g){
 float firstPhase(float cosine){
   return .87*cloudLobe(cosine,.765)+.13*cloudLobe(cosine,-.295);
 }
-`,Cn=Sn+`
+`,wn=Cn+`
 float formDirect(float phase,float optical){
   return .995*phase*exp(-optical);
 }
-`,wn=Cn+`
+`,Tn=wn+`
 vec2 formIndirect(vec4 physical,vec4 light,float cosine,float elevation,float up){
   float profile=physical.y;
   float slope=physical.z;
@@ -1078,9 +1119,9 @@ vec2 formIndirect(vec4 physical,vec4 light,float cosine,float elevation,float up
   float ambient=(.176+.558*exposed+.096*broad+.025*up)*exp(-.0063*roof)+sky*.13*(1.+up);
   return vec2(local+neighbours,ambient);
 }
-`;function Tn(e,t){return`
+`;function En(e,t){return`
 ${e?``:`uniform float groundAlbedo;`}
-vec3 lightForm(vec3 p,vec4 physical,vec4 light,float mu,float phase,float rise,float h,float sunGain){
+vec3 lightForm(vec3 p,vec4 physical,vec4 light,float mu,float phase,float rise,float h,float sunGain${e&&t?`,float lowerView`:``}){
   float direct=formDirect(phase,light.x);
   vec2 response=formIndirect(physical,light,mu,rise,h);
   ${e?`float z=clamp(p.y*.001,0.,80.);
@@ -1094,13 +1135,20 @@ vec3 lightForm(vec3 p,vec4 physical,vec4 light,float mu,float phase,float rise,f
   // the ground as well as the sky through the surrounding cloud.
   float down=smoothstep(.04,.77,-physical.z);
   float exposed=down*(1.-exp(-light.a*.32));
-  vec3 reflected=(beam*(energy*4.*max(0.,rise))+.54*diffuse)*groundAlbedo;
+  vec3 reflected=(beam*(energy*4.*max(0.,rise))+.54*diffuse)*groundAlbedo;${e&&t?`
+  if(lowerView>0.){
+    // A shadowed wall sees more than the open sky. The broad beam
+    // estimates light scattered back from nearby sunlit cloud. Distance
+    // must not enter here: only the air in between depends on it.
+    vec3 fill=.5*reflected+.25*horizonColor+.25*broadBeam;
+    diffuse=mix(diffuse,fill,.12*lowerView*smoothstep(1.,6.,light.r));
+  }`:``}
   vec3 lit=beam*(energy*(direct+response.x)*.75)+diffuse*(response.y*(1.-.24*exposed));
   lit+=reflected*(.36*exposed);
   vec3 lunar=horizonColor*response.y+vec3(.024,.037,.067)*lightMix.y*(direct+response.x);
   return mix(lit,lunar,night);
 }
-`}function En(){let e={matrixWorld:new m,matrixWorldInverse:new m,projectionMatrix:new m,rayBasis:new a,asymmetric:!1,scaled:!1},t=new a,r=new m,i=new n,o=new a,s=new a,c=new n,l={value:new a},u={value:new a},d={value:new a},f={value:0};function p(n,a,p=!0){e.projectionMatrix.copy(n.projectionMatrix);let m=e.projectionMatrix.elements,h=m[0],g=m[5],_=m[4],v=m[1],y=m[8],b=m[9];if(!Number.isFinite(h+g+y+b+_+v)||h<=0||g<=0||h*g<=_*v)throw RangeError(`Expected a finite perspective projection`);let x=o.setFromMatrix4(n.matrixWorld).determinant();if(!x||!Number.isFinite(x))throw RangeError(`Expected an invertible camera transform`);let S=Math.abs(x-1)>1e-10||Math.abs(i.setFromMatrixColumn(n.matrixWorld,0).lengthSq()-1)>1e-10||Math.abs(i.setFromMatrixColumn(n.matrixWorld,1).lengthSq()-1)>1e-10||Math.abs(i.setFromMatrixColumn(n.matrixWorld,2).lengthSq()-1)>1e-10;e.scaled=S,S?e.matrixWorld.copy(n.matrixWorldInverse).invert():e.matrixWorld.copy(n.matrixWorld);let C=e.rayBasis;e.asymmetric=!!(y||b||_||v),e.asymmetric?C.set(h,_,y,v,g,b,0,0,1).invert().multiply(s.set(h,0,0,0,g,0,0,0,1)):C.identity(),S?(i.copy(a.skyAxis.value).applyMatrix3(o.setFromMatrix4(n.matrixWorldInverse)),c.copy(a.skyAxis.value).applyMatrix3(o.setFromMatrix4(e.matrixWorld).transpose())):(i.copy(a.skyAxis.value).transformDirection(n.matrixWorldInverse),c.copy(i));let{x:w,y:T,z:E}=i,{x:D,y:O,z:k}=c,A=p&&k+D*C.elements[6]+O*C.elements[7]>0&&a.mode.value===0&&a.heightASL.value<217;A?(t.set(1-2*w*D,-2*w*O,-2*w*k,2*T*D,2*T*O-1,2*T*k,-2*E*D,-2*E*O,1-2*E*k),r.setFromMatrix3(t),S?r.invert():r.transpose(),e.matrixWorld.multiply(r),m[1]*=-1,m[4]*=-1,m[9]*=-1):t.identity(),e.matrixWorldInverse.copy(e.matrixWorld).invert();let j=l.value.set(h*.5,m[4]*.5,(m[8]-1)*.5,m[1]*.5,g*.5,(m[9]-1)*.5,0,0,-1);if(f.value=S||e.asymmetric?1:0,f.value&&d.value.copy(j).invert().premultiply(o.setFromMatrix4(e.matrixWorld)),j.multiply(t),u.value.copy(j),a.cameraBasis.value.copy(e.matrixWorld),e.asymmetric){if(u.value.multiply(C),A){let e=C.elements;e[1]*=-1,e[3]*=-1,e[7]*=-1}a.cameraBasis.value.multiply(r.setFromMatrix3(C))}return a.aspect.value=g/h,a.tanFov.value=1/g,e}return{projection:l,screen:u,skyToWorld:d,correctView:f,aim:p}}var Dn=`
+`}function Dn(){let e={matrixWorld:new m,matrixWorldInverse:new m,projectionMatrix:new m,rayBasis:new a,asymmetric:!1,scaled:!1},t=new a,r=new m,i=new n,o=new a,s=new a,c=new n,l={value:new a},u={value:new a},d={value:new a},f={value:0};function p(n,a,p=!0){e.projectionMatrix.copy(n.projectionMatrix);let m=e.projectionMatrix.elements,h=m[0],g=m[5],_=m[4],v=m[1],y=m[8],b=m[9];if(!Number.isFinite(h+g+y+b+_+v)||h<=0||g<=0||h*g<=_*v)throw RangeError(`Expected a finite perspective projection`);let x=o.setFromMatrix4(n.matrixWorld).determinant();if(!x||!Number.isFinite(x))throw RangeError(`Expected an invertible camera transform`);let S=Math.abs(x-1)>1e-10||Math.abs(i.setFromMatrixColumn(n.matrixWorld,0).lengthSq()-1)>1e-10||Math.abs(i.setFromMatrixColumn(n.matrixWorld,1).lengthSq()-1)>1e-10||Math.abs(i.setFromMatrixColumn(n.matrixWorld,2).lengthSq()-1)>1e-10;e.scaled=S,S?e.matrixWorld.copy(n.matrixWorldInverse).invert():e.matrixWorld.copy(n.matrixWorld);let C=e.rayBasis;e.asymmetric=!!(y||b||_||v),e.asymmetric?C.set(h,_,y,v,g,b,0,0,1).invert().multiply(s.set(h,0,0,0,g,0,0,0,1)):C.identity(),S?(i.copy(a.skyAxis.value).applyMatrix3(o.setFromMatrix4(n.matrixWorldInverse)),c.copy(a.skyAxis.value).applyMatrix3(o.setFromMatrix4(e.matrixWorld).transpose())):(i.copy(a.skyAxis.value).transformDirection(n.matrixWorldInverse),c.copy(i));let{x:w,y:T,z:E}=i,{x:D,y:O,z:k}=c,A=p&&k+D*C.elements[6]+O*C.elements[7]>0&&a.mode.value===0&&a.heightASL.value<217;A?(t.set(1-2*w*D,-2*w*O,-2*w*k,2*T*D,2*T*O-1,2*T*k,-2*E*D,-2*E*O,1-2*E*k),r.setFromMatrix3(t),S?r.invert():r.transpose(),e.matrixWorld.multiply(r),m[1]*=-1,m[4]*=-1,m[9]*=-1):t.identity(),e.matrixWorldInverse.copy(e.matrixWorld).invert();let j=l.value.set(h*.5,m[4]*.5,(m[8]-1)*.5,m[1]*.5,g*.5,(m[9]-1)*.5,0,0,-1);if(f.value=S||e.asymmetric?1:0,f.value&&d.value.copy(j).invert().premultiply(o.setFromMatrix4(e.matrixWorld)),j.multiply(t),u.value.copy(j),a.cameraBasis.value.copy(e.matrixWorld),e.asymmetric){if(u.value.multiply(C),A){let e=C.elements;e[1]*=-1,e[3]*=-1,e[7]*=-1}a.cameraBasis.value.multiply(r.setFromMatrix3(C))}return a.aspect.value=g/h,a.tanFov.value=1/g,e}return{projection:l,screen:u,skyToWorld:d,correctView:f,aim:p}}var On=`
  varying vec3 skyCoord;
  varying vec3 worldRay;
  uniform mat3 toSky;
@@ -1114,7 +1162,7 @@ vec3 lightForm(vec3 p,vec4 physical,vec4 light,float mu,float phase,float rise,f
    #else
      gl_Position=vec4(position.xy,1.,1.);
    #endif
- }`,On=(e=!1)=>`
+ }`,kn=(e=!1)=>`
  // Evaluate pin lights at the actual screen resolution, outside the
  // moving history of the clouds. Pixel footprint controls both the
  // radius and the total energy of an unresolved point.
@@ -1142,7 +1190,7 @@ vec3 lightForm(vec3 p,vec4 physical,vec4 light,float mu,float phase,float rise,f
    float dark=1.-smoothstep(.017,.153,dot(sky.rgb,vec3(.213,.715,.072)));
    return starlight(r)*clear*smoothstep(.67,.996,night)*dark*(1.-haze);
  }
-`,kn=`
+`,An=`
  varying vec3 skyCoord,worldRay;
  uniform sampler2D skyTexture;
  uniform vec3 horizonColor,skyAxis;
@@ -1150,7 +1198,7 @@ vec3 lightForm(vec3 p,vec4 physical,vec4 light,float mu,float phase,float rise,f
  uniform int mode;
  uniform mat3 skyToWorld;
  uniform int correctView,skyDither;
- ${On()}
+ ${kn()}
  void main(){
    vec2 p=skyCoord.xy/max(.0001,skyCoord.z);
    vec4 sky=texture2D(skyTexture,p);
@@ -1175,15 +1223,41 @@ vec3 lightForm(vec3 p,vec4 physical,vec4 light,float mu,float phase,float rise,f
      if(skyDither==2)quant=min(vec3(3.25),.221+outputRGB*(3.08+outputRGB));
      gl_FragColor=vec4(max(vec3(0.),outputRGB+grain*quant*(1.12/255.)),1.);
    }
- }`,An=`
+ }`,jn=`
 varying vec2 uvSky;
 void main(){
   uvSky=uv;
   gl_Position=vec4(position.xy,0.,1.);
-}`,jn=`
+}`,Mn=`
 float groundLimit(float h){
   return h<-.00001?max(0.,heightASL)/-h:1.e7;
-}`,Mn=(e,t)=>`if(trans<${e?`.997`:`.99999`}){
+}`,Nn=Symbol(`terrainMatte`),Pn=Object.freeze({near:750,clear:12e3,inner:24500,outer:25e3,ridgeStart:24e3,ridgeEnd:46e3,fadeStart:3500,fadeEnd:11200}),{near:Fn,clear:In,inner:Ln,outer:Rn,ridgeStart:zn,ridgeEnd:Bn,fadeStart:Vn,fadeEnd:Hn}=Pn,Un=`
+uniform vec4 terrain;
+float valleyRadius(vec3 dir){
+  if(dir.y>=0.)return 1.e7;
+  return length(terrain.xy+dir.xz*(terrain.w/max(.00001,-dir.y)));
+}
+float valleyCover(float radius){
+  return terrain.z*(1.-smoothstep(${Ln}.,${Rn}.,radius));
+}`,Wn=`
+  float radius=valleyRadius(ray);
+  float coverGround=valleyCover(radius);
+  vec3 sky=vec3(0.);
+  // The valley already supplies the air behind these clouds. The bare
+  // planet integral is needed only outside it or behind an upper sheet.
+  if(coverGround<1.||heightASL>sheetHeights.x)sky=skyLight(ray,h,sunCos,halfPixel);`,Gn=`
+  float depth=distanceSum+trans*${In}.*layerScale;
+  float background=1.;
+  if(coverGround>0.){
+    depth=mix(depth,mix(${Fn}.,${In}.,trans)*layerScale,coverGround);
+    // At the distant ridges hand back to the original depth fade. Its
+    // remaining sky weight is 1 - (1 - coverGround) * fade. Only the
+    // uncovered part of that weight may contain the bare planet.
+    float fade=smoothstep(${Vn}.,${Hn}.,depth/layerScale)*(1.-smoothstep(${zn}.,${Bn}.,radius));
+    float open=(1.-coverGround)*(1.-fade);
+    background=open/(open+coverGround);
+  }
+  colour+=sky*(trans*background);`,Kn=(e,t,n,r)=>`if(trans<${e?`.997`:`.99999`}){
     float distance=distanceSum/(1.-trans);
     float airShadow=bankShade();
     // The short cloud shell saves march steps. Only the air path needs
@@ -1212,13 +1286,31 @@ float groundLimit(float h){
     vec3 passAir=airPass(eyeKm,h,cloudKm);
     // Air in shadow sees the diffuse field. Solar in-scattering
     // vanishes at night, but the moonlit air remains.
-    front=mix(front,skyDiffuse*(1.-passAir),airShadow);
+    ${n?`if(lowerView>0.){
+      // The mean light on low air comes from the bright horizon and the
+      // ground as well as the zenith. The wavelength dependence of the
+      // scattering is already in passAir, so blue incident light would
+      // count it twice. This holds for every cloud at any distance.
+      vec3 incident=mix(skyDiffuse,horizonColor,.56*lowerView);
+      // The part above the deck still receives sunlight. Weight its
+      // contribution by the transmission back to the eye.
+      float openPath=max(0.,1.-(topHeight-heightASL)/max(1.,h*distance));
+      float available=lowerView*openPath*passAir.g;
+      front=mix(front,incident*(1.-passAir),airShadow*(1.-available));
+      // The remote side of the curved bank can fall between probes.
+      // As its green-band transmission vanishes, converge to the same
+      // radiance as a clear tangent ray, including at a partial hit.
+      float tangent=1.-smoothstep(.02,.085,abs(h));
+      float veilWeight=lowerView*tangent*smoothstep(.40,.85,1.-passAir.g);
+      front=mix(front,${r?`mix(sky,horizonColor,coverGround)`:`sky`},veilWeight);
+      passAir*=1.-veilWeight;
+    }else `:``}front=mix(front,skyDiffuse*(1.-passAir),airShadow);
     front+=nightAir(h,above)*(1.-passAir);
     colour=colour*passAir+front*(1.-trans);`:`
     vec3 source=mix(mix(sky,skyDiffuse,airShadow),veil,cover);
     colour=mix(source*(1.-trans),colour,exp(-distance*(clearLoss+water)));`}
   }
-  `,Nn=`if(stormTiming.y>0.){
+  `,qn=`if(stormTiming.y>0.){
           float belly=(1.-smoothstep(.09,.62,y))*stormTiming.y;
           float heavy=belly*smoothstep(.13,2.1,lightDepth+.71*ceiling);
           radiance*=mix(vec3(1.),vec3(.39,.5,.68),heavy);
@@ -1227,7 +1319,7 @@ float groundLimit(float h){
           // The thick turning deck lets less light through its base.
           radiance*=mix(vec3(1.),vec3(.3,.36,.45),min(1.,vortexShade(p.xz))*(1.-smoothstep(.2,.8,y)));
         }
-        if(charge>0.)radiance+=lightDischarge(p,density,y);`,Pn=(e,t)=>`if(span>0.){
+        if(charge>0.)radiance+=lightDischarge(p,density,y);`,Jn=(e,t)=>`if(span>0.){
     float slope=dot(skyAxis,sunDir);
     float front=smoothstep(.43,.93,cloud);
     float sunGain=1.-.63*front;
@@ -1257,17 +1349,17 @@ float groundLimit(float h){
         // density sample on the frayed underside can miss a solid roof.
         if(lightSteps<4)ceiling=max(ceiling,strata.z*.88*smoothstep(.7,4.,lightDepth));`:``}
         vec3 radiance=lightCloud(lightDepth,density,y,phaseLight,front,sunGain,ceiling);
-        ${Nn}
+        ${qn}
         colour+=trans*mass*radiance;
         distanceSum+=trans*mass*distance;
         trans*=1.-mass;
       }
       distance+=stepSize;
     }
-  }`;function Fn({volume:e,intersection:t=jn,shadow:n=ee,curtain:r=F,column:i=N,beams:a=O,atmosphere:o=!1,layered:s=!1,forms:c=0,raised:l=c>0,panorama:u=!1,network:d=``,attenuated:f=!1,calm:p=!1}={}){let m=`
+  }`;function Yn({volume:e,intersection:t=Mn,shadow:n=I,terrain:r=!1,curtain:i=F,column:a=N,beams:o=O,atmosphere:s=!1,layered:c=!1,forms:l=0,raised:u=l>0,panorama:d=!1,network:f=``,attenuated:p=!1,calm:m=!1}={}){let h=r&&s&&l>0&&!d,g=s&&c&&l>0,_=`
 precision highp float;
 varying vec2 uvSky;
-${u?`uniform vec2 stripe;`:`uniform mat4 cameraBasis;
+${d?`uniform vec2 stripe;`:`uniform mat4 cameraBasis;
 uniform float aspect,tanFov;
 uniform vec2 offset;`}
 uniform float jitter;
@@ -1275,20 +1367,20 @@ uniform vec2 pixelSize;
 uniform int steps,mode,lightSteps;
 uniform float sampleBudget,bow;
 uniform float flashScale;
-uniform vec4 discharge;${f?`
+uniform vec4 discharge;${p?`
 uniform vec4 formSunLoss;`:``}
-${e??xt(s,l)}
-${wt(s,l)}
-${yn(c)}
-${fn(o,s)}
-${c?(d?Cn+d:wn)+Tn(o,s):Sn}
-${gn(s,l)}
-${r}
-${s?I:``}
-${n}
+${e??xt(c,u)}
+${wt(c,u)}
+${bn(l,!1,c)}
+${fn(s,c)}
+${l?(f?wn+f:Tn)+En(s,c):Cn}
+${gn(c,u,l)}
 ${i}
+${c?L:``}
+${n}
 ${a}
-${t}
+${o}
+${t}${h?Un:``}
 // Longer intervals near the horizon sample a prefiltered version of the
 // volume. The close light taps are kept tight to recover the small lobes.
 vec3 lightDischarge(vec3 p,float rho,float height){
@@ -1309,7 +1401,7 @@ vec3 lightDischarge(vec3 p,float rho,float height){
   vec3 pocket=q+vec3(.63,-.23,-.09);
   float reach=exp(-dot(branch,branch)*3.49);
   float fork=exp(-dot(pocket,pocket)*4.95);
-  float scattered=(.088+.91*rho)*depth${c?`*exp(-rho*(1.15+nearby))`:``};
+  float scattered=(.088+.91*rho)*depth${l?`*exp(-rho*(1.15+nearby))`:``};
   float energy=charge*(.023+1.16*spread+3.89*arc)+discharge.x*(.38+6.6*arc)*spread;
   float flicker=(2.3*fork+reach)*discharge.x;
   vec3 glow=vec3(.318,.346,1.)*discharge.z*(1.37*spread+reach*1.72+fork*.79);
@@ -1317,7 +1409,7 @@ vec3 lightDischarge(vec3 p,float rho,float height){
 }
 float sunlight(vec3 p,float h,float solarRise,float density){
   float tau=1.27*density;
-  ${c?`if(cloud<=0.&&stormTiming.y<=0.&&vortexDisc.w<=0.)return 0.;
+  ${l?`if(cloud<=0.&&stormTiming.y<=0.&&vortexDisc.w<=0.)return 0.;
   // An isolated form may lie entirely below the ordinary bank.
   float entry=0.;
   if(h<0.&&solarRise>.00001)entry=-h*layerDepth/solarRise;
@@ -1326,7 +1418,7 @@ float sunlight(vec3 p,float h,float solarRise,float density){
   // xy advance the probe distance and zw weight the optical path in metres.
   vec4 stride=vec4(1.81,6.,.835,6.);
   float lod=.0,lodStep=.445;
-  ${s?`${l?`int firstTap=0;
+  ${c?`${u?`int firstTap=0;
   float extra=0.;`:``}
   // Truncating the high-quality sequence reaches only 38 m at
   // low and 141 m at medium. Spread the same taps across the bank
@@ -1337,7 +1429,7 @@ float sunlight(vec3 p,float h,float solarRise,float density){
   }else if(lightSteps<6){
     stride=vec4(2.2,4.4,.935,5.6);
     lodStep=.53;
-    ${l?`// Interpolate the 6.4 m probe between the primary density and
+    ${u?`// Interpolate the 6.4 m probe between the primary density and
     // the 18.48 m probe. Split its 11.584 m weight in that ratio.
     // The form chord has its own integral and must not enter twice.
     tau+=7.572*density;
@@ -1345,14 +1437,14 @@ float sunlight(vec3 p,float h,float solarRise,float density){
     d=18.48;
     firstTap=1;`:``}
   }`:``}
-  for(int i=${s&&l?`firstTap`:`0`};i<6;i++){
+  for(int i=${c&&u?`firstTap`:`0`};i<6;i++){
     if(i>=lightSteps)break;
     float probe=d*layerScale;
-    float y=h+${c?`(entry+probe)`:`probe`}*solarRise/layerDepth;
+    float y=h+${l?`(entry+probe)`:`probe`}*solarRise/layerDepth;
     if(y>=1.||y<0.)break;
-    float mass=cloudDensity(p+sunDir*${c?`(entry+probe)`:`probe`},y,float(i)*lodStep+lod,${l?`i==0`:`i<2`}&&lightSteps>3);
-    tau+=mass*(d*stride.z+stride.w${s&&l?`+extra`:``});
-    ${s&&l?`extra=0.;`:``}
+    float mass=cloudDensity(p+sunDir*${l?`(entry+probe)`:`probe`},y,float(i)*lodStep+lod,${u?`i==0`:`i<2`}&&lightSteps>3);
+    tau+=mass*(d*stride.z+stride.w${c&&u?`+extra`:``});
+    ${c&&u?`extra=0.;`:``}
     if(tau>${Et.stop}.)break;
     d=stride.x*d+stride.y;
   }
@@ -1362,7 +1454,7 @@ float sunlight(vec3 p,float h,float solarRise,float density){
   float opaque=fairDay*smoothstep(${Et.stop/2}.,${Et.stop}.,tau);
   return mix(${Et.extinction}*tau,1./${Et.broad},opaque);
 }
-${l?`// Uniform steps in reciprocal distance keep the first kilometres
+${u?`// Uniform steps in reciprocal distance keep the first kilometres
 // stable on a long horizon ray. The metric width of a cell grows
 // towards the far end. One division, no extra volume taps.
 float projectedStride(float depth,float unit){
@@ -1371,29 +1463,32 @@ float projectedStride(float depth,float unit){
 }`:``}
 vec4 trace(vec3 ray){
   float h=dot(skyAxis,ray),mu=dot(sunDir,ray),sunCos=dot(solarDir,ray);
-  float halfPixel=pixelSize.y*${u?`1.570796327`:`tanFov*1.4`};
-  ${o||c?``:`if(mode==0&&h< -halfPixel&&heightASL<baseHeight-90.${s?`&&showerCell.z<=0.`:``})return vec4(horizonColor,12000.);`}
-  vec3 bounds=cloudRange(heightASL,h,groundLimit(h));${o?`
+  float halfPixel=pixelSize.y*${d?`1.570796327`:`tanFov*1.4`};
+  ${s||l?``:`if(mode==0&&h< -halfPixel&&heightASL<baseHeight-90.${c?`&&showerCell.z<=0.`:``})return vec4(horizonColor,12000.);`}
+  vec3 bounds=cloudRange(heightASL,h,groundLimit(h));${s?`
   // The shortened cloud shell must not project over the real planet.
   if(h<0.&&heightASL<baseHeight&&airEnd(max(.0005,heightASL*.001),h).y>.5)bounds.y=bounds.x;`:``}
-  vec3 sky=skyLight(ray,h,sunCos,halfPixel);
-  ${s?l?`mat4 sheets=upperSky(sky,ray,h,sunCos,halfPixel);
+  ${h?Wn:`vec3 sky=skyLight(ray,h,sunCos,halfPixel);`}
+  ${c?u?`mat4 sheets=upperSky(sky,ray,h,sunCos,halfPixel);
   sky=sheets[0].rgb;`:`if(h>0.)sky=upperSky(sky,ray,h,sunCos,halfPixel)[0].rgb;`:`float iceAt=sheetDistance(h,sheetHeights.y);
-  vec4 ice=highIce(ray,${l?`abs(h)`:`h`},iceAt,sunCos,sky);
-  ${c?`ice.a*=smoothstep(.0,.11,cloud);`:``}
+  vec4 ice=highIce(ray,${u?`abs(h)`:`h`},iceAt,sunCos,sky);
+  ${l?`ice.a*=smoothstep(.0,.11,cloud);`:``}
   sky=mix(sky,ice.rgb,ice.a);`}
   // Light surface mist is confined to the low exponential layer.
   // Thick fog and the night veil can also fill the whole bank.
   float bankMist=haze*max(night,smoothstep(.06,.38,haze));
-  float trans=1.,distanceSum=0.;${c?`
-  float bankWeight=0.,bankDistance=0.;`:``}
+  float trans=1.,distanceSum=0.;${l?`
+  float bankWeight=0.,bankDistance=0.;`:``}${g?`
+  // The sides still see the lower hemisphere halfway up the layer.
+  // Fade out before overBank starts lighting the upper faces.
+  float lowerView=layerScale>1.?fairDay*(1.-smoothstep(.60,.735,(heightASL-baseHeight)/layerDepth)):0.;`:``}
   vec3 colour=vec3(0.);
   float span=bounds.y-bounds.x;
-  vec2 texel=${u?`vec2(min(uvSky.x,1.-uvSky.x),stripe.x+uvSky.y*stripe.y)/pixelSize`:`gl_FragCoord.xy`};
+  vec2 texel=${d?`vec2(min(uvSky.x,1.-uvSky.x),stripe.x+uvSky.y*stripe.y)/pixelSize`:`gl_FragCoord.xy`};
   vec3 rnd=fract(texel.xyx*vec3(.1031,.103,.0973));
   rnd+=dot(rnd,rnd.yzx+33.33);
   float noise=fract((rnd.x+rnd.y)*rnd.z);
-  ${l?u?`// The panorama has no spatial resolve pass.
+  ${u?d?`// The panorama has no spatial resolve pass.
   float n=fract(52.9829*fract(dot(texel,vec2(.06711056,.00583715)))+noise);
   float far=0.;`:`// Each 3 x 3 neighbourhood visits all nine strata once. Randomise
   // inside the stratum so thin oblique decks do not develop bands.
@@ -1404,11 +1499,11 @@ vec4 trace(vec3 ray){
   if(jitter>=1.)n=noise;
   // In motion move the whole ray on, so that the history averages the
   // strata of a distant bank instead of keeping them on the screen.
-  float far=${s?`layerScale>1.?1.:`:``}step(1.,jitter);`:`// Scramble the first sample across rows in a layered sky. Thin, oblique
+  float far=${c?`layerScale>1.?1.:`:``}step(1.,jitter);`:`// Scramble the first sample across rows in a layered sky. Thin, oblique
   // decks otherwise expose the interleaved pattern at a camera cut.
-  float n=fract(52.9829*fract(dot(texel,vec2(.06711056,.00583715)))+jitter);${s?`
+  float n=fract(52.9829*fract(dot(texel,vec2(.06711056,.00583715)))+jitter);${c?`
   n=fract(n+noise);`:``}`}
-  ${l?`if(${c?`groundLimit(h)>0.`:`span>0.&&(cloud>0.||stormTiming.y>0.||vortexDisc.w>0.)`}){
+  ${u?`if(${l?`groundLimit(h)>0.`:`span>0.&&(cloud>0.||stormTiming.y>0.||vortexDisc.w>0.)`}){
     float slope=dot(skyAxis,sunDir);
     float front=smoothstep(.43,.93,cloud);
     float sunGain=1.-.63*front;
@@ -1423,9 +1518,9 @@ vec4 trace(vec3 ray){
     float focus=.94*(1.-smoothstep(0.,170.*layerScale*layerScale,bounds.x));
     float lod=log2(max(.001,max(filterSpan/(sampleBudget*14.),lateral*.57)/layerScale));
     float filterLevel=clamp(lod*.55,0.,2.77);
-    filterLevel=mix(filterLevel,clamp((lod+.64)*${s?`1.19`:`.98`},0.,5.6),focus);
+    filterLevel=mix(filterLevel,clamp((lod+.64)*${c?`1.19`:`.98`},0.,5.6),focus);
     float fineAtEye=.42*focus*filterLevel;
-    ${s?`// Prefilter wide cells on grazing rays. A single bank footprint
+    ${c?`// Prefilter wide cells on grazing rays. A single bank footprint
     // prevents a change of mip where a box clips the integration range.
     filterLevel=max(filterLevel,clamp((lod+.73)*(1.-focus),0.,3.7));
     // The squared spacing of the near-eye quadratic sequence grows
@@ -1441,7 +1536,14 @@ vec4 trace(vec3 ray){
     float reach=span*(1.+3.*smoothstep(1000.,3800.,span));
     float endRange=max(span,clamp(reach,0.,40000.));
     float unit=endRange/((anchor+endRange)*anchor*float(steps));
-    ${c?xn(c):`float start=bounds.x,width=span;
+    ${l&&c?`// Keep the underside lighting on the climb. The upper faces
+    // come into view across the last quarter of the bank.
+    float overBank=smoothstep(topHeight-.25*layerDepth,topHeight,heightASL);
+    // Looking down, forward scatter also carries light up from
+    // below a self-shadowed fold. Ease in over six degrees at the horizon.
+    float groundView=.88*overBank*smoothstep(0.,.1045,-h);
+    float bankDepth=0.,bankSun=1.,bankSky=1.;`:``}
+    ${l?Sn(l,c):`float start=bounds.x,width=span;
     int countHere=steps;
     // A linear progression of cell widths gives a quadratic distribution
     // near the lens. Their sum is exactly width, even on a jittered ray.
@@ -1453,33 +1555,47 @@ vec4 trace(vec3 ray){
     float phase=.054+.892*fract(n+jitter*max(far,1.-smoothstep(70.,150.,start)));
     float distance=start+stepSize*phase;
     float litAt=-100.,lightDepth=0.,ceiling=0.;
-    for(int i=0;i<${u?320:128};i++){
+    for(int i=0;i<${d?320:128};i++){
       if(i>=countHere||trans<.008)break;`}
       float y=cloudLevel(distance,h,heightASL);
       vec3 p=origin+ray*distance;
       float level=filterLevel-fineAtEye*max(0.,1.-distance*.00076/layerScale);
-      ${s?`level=max(level,focus*.5*log2(max(1.,(distance-bounds.x)*cone)));
+      ${c?`level=max(level,focus*.5*log2(max(1.,(distance-bounds.x)*cone)));
       // In an elevated field a single ray can run to the horizon.
       // Limit its near filter by distance to this sample, especially
       // while crossing the outer shell in a climb.
       if(layerScale>1.)level=min(level,max(.72,log2(1.54+distance*.00131/layerScale))+grazing);`:``}
-      ${c?`float bankDensity=0.;
-      if(inBank)bankDensity=cloudDensity(p,y,level,true);
+      ${l?`float bankDensity=0.;
+      if(inBank)bankDensity=cloudDensity(p,y,level,true);${c?`
+      // A dense cell over 1.44 optical depths can hide its whole leading
+      // edge between two probes. Replay only this interval and the last
+      // empty one, before committing any extinction. The cap prevents a
+      // retry from splitting again. Resume at the original cell boundary.
+      if(stepSize*bankDetail>32.*layerScale){
+        if(bankDensity>.002){
+          bankLeft=stepSize+dryWidth;
+          frontEdge-=bankLeft;
+          fineStride=min(32.*layerScale,.25*stepSize);
+          dryWidth=0.;
+          continue;
+        }
+        dryWidth=stepSize;
+      }`:``}
       float formDensity=local.x*${Ie}/absorb;
       float density=bankDensity+formDensity;`:`float density=cloudDensity(p,y,level,true);`}
-      if(${c?`!inBank||`:``}density>.002){
-        float mass=${c?`!inBank?formMass:`:``}1.-exp(-density*stepSize*absorb);
+      if(${l?`!inBank||`:``}density>.002){
+        float mass=${l?`!inBank?formMass:`:``}1.-exp(-density*stepSize*absorb);
         // A form group always gets a fresh light probe. The bank may
         // share probes in the opaque tail, within the same span.
-        ${c?`float profile=local.y/max(.000001,local.x);
+        ${l?`float profile=local.y/max(.000001,local.x);
         if(!inBank||trans>.25||distance-litAt>38.||(local.x>0.&&abs(sampledLight.a-profile)>.13)){`:`if(trans>.25||distance-litAt>38.){`}
-          ${c?`float roomLight=1.;`:``}
+          ${l?`float roomLight=1.;`:``}
           float solarRise=slope+distance*(mu-h*slope)/airRadius;
-          lightDepth=sunlight(p,y,solarRise,${c?`bankDensity`:`density`});
-          if(lightSteps>=4${c?`&&inBank`:``}){
+          lightDepth=sunlight(p,y,solarRise,${l?`bankDensity`:`density`});
+          if(lightSteps>=4${l?`&&inBank`:``}){
             ceiling=cloudDensity(p+skyAxis*(33.*layerScale),y+33.*layerScale/layerDepth,.83,false);
-          }${c?`else ceiling=bankDensity;`:``}
-          ${c?`vec4 formSun=formLighting(p,distance*halfPixel,nearby,centreWater);
+          }${l?`else ceiling=bankDensity;`:``}
+          ${l?`vec4 formSun=formLighting(p,distance*halfPixel,nearby,centreWater);
           if(within>0.){
             // The same rooms let the sun in from its side.
             float open=within*(1.-smoothstep(420.,1250.,distance));
@@ -1496,6 +1612,15 @@ vec4 trace(vec3 ray){
             float lit=(1.-shade)*(1.-shade)*(.3+.7*towards*towards);
             roomLight=mix(1.,mix(glow,.4+1.6*lit,open),within);
           }
+          ${c?`if(inBank){
+            // Separate self-shadow from the penumbra cast by a placement.
+            bankDepth=lightDepth+(1.-overBank)*formSun.r;
+            bankSun=mix(1.,smoothstep(0.,1.,formSun.b),overBank);
+            bankSky=bankSun*(1.-groundView*smoothstep(2.,7.,bankDepth));${g?`
+            // From below the exposed sides still see the ground and
+            // neighbouring clouds when their own column hides the sun.
+            if(lowerView>0.)bankSky*=1.-.66*lowerView*smoothstep(1.,6.,bankDepth);`:``}
+          }`:``}
           formSun.r+=lightDepth;
           formSun.gb*=exp(-lightDepth*vec2(.73,.38));
           lightDepth=formSun.r;
@@ -1507,45 +1632,45 @@ vec4 trace(vec3 ray){
           sampledLight.a=-1.;
           if(local.x>.0){
             vec4 physical=vec4(min(1.,local.x),local.yzw/local.x);
-            ${f?`// The same density weights as the medium mixture. Shield
+            ${p?`// The same density weights as the medium mixture. Shield
             // folds more than exposed caps; leave sky fill and bank light alone.
             float loss=dot(centreWater,formSunLoss)/local.x;
             float gain=sunGain*(1.-loss*(1.-.5*formSun.g));
-            `:``}sampledLight=vec4(lightForm(p,physical,formSun,mu,phaseLight.x,slope,h,${f?`gain`:`sunGain`}),profile);
+            `:``}sampledLight=vec4(lightForm(p,physical,formSun,mu,phaseLight.x,slope,h,${p?`gain`:`sunGain`}${g?`,lowerView`:``}),profile);
             sampledLight.rgb*=mix(vec3(.8,.92,1.1)*roomLight,vec3(roomLight),smoothstep(.1,.8,roomLight));
           }`:``}
           litAt=distance;
         }
-        ${c?``:`if(lightSteps<4)ceiling=density;`}
-        ${c?`float fraction=formDensity/density;
+        ${l?``:`if(lightSteps<4)ceiling=density;`}
+        ${l?`float fraction=formDensity/density;
         // Placed volumes already use real distances.
         float bankMass=trans*mass*(1.-fraction);
         bankWeight+=bankMass;
         bankDistance+=bankMass*distance;
         if(!inBank)ceiling=0.;
         ceiling=clamp(ceiling,0.,1.);`:``}
-        ${s?`// Reuse the measured column at low quality. A single
+        ${c?`// Reuse the measured column at low quality. A single
         // density sample on the frayed underside can miss a solid roof.
         if(lightSteps<4)ceiling=max(ceiling,strata.z*.88*smoothstep(.7,4.,lightDepth));`:``}
-        ${c?`vec3 radiance=vec3(0.);
-        if(bankDensity>.0)radiance=lightCloud(lightDepth,bankDensity,y,phaseLight,front,sunGain,ceiling);
+        ${l?`vec3 radiance=vec3(0.);
+        if(bankDensity>.0)radiance=${c?`lightCloud(bankDepth,bankDensity,y,phaseLight,front,sunGain*bankSun,ceiling,bankSky)`:`lightCloud(lightDepth,bankDensity,y,phaseLight,front,sunGain,ceiling)`};
         if(local.x>.0){
           radiance=mix(radiance,sampledLight.rgb,fraction);
           y=clamp(mix(y,profile,fraction),0.,1.);
         }`:`vec3 radiance=lightCloud(lightDepth,density,y,phaseLight,front,sunGain,ceiling);`}
-        ${c&&s?`// Applying a sheet to every contribution behind it, including
+        ${l&&c?`// Applying a sheet to every contribution behind it, including
         // the sky, gives the same weights as splitting the integral there.
         if(distance>sheets[3].x){
           vec4 sheet=sheets[1];
           if(distance>sheets[3].y)sheet=sheets[2];
           radiance=radiance*sheet.a+sheet.rgb;
-        }`:c?`if(distance>iceAt)radiance=mix(radiance,ice.rgb,ice.a);`:``}
-        ${Nn}
+        }`:l?`if(distance>iceAt)radiance=mix(radiance,ice.rgb,ice.a);`:``}
+        ${qn}
         colour+=trans*mass*radiance;
         distanceSum+=trans*mass*distance;
         trans*=1.-mass;
       }
-      ${c?``:`if(layerScale>1.){
+      ${l?``:`if(layerScale>1.){
         start+=stepSize;
         if(start>=bounds.y)break;
         stepSize=min(bounds.y-start,projectedStride(anchor+(start-bounds.x),unit));
@@ -1555,23 +1680,23 @@ vec4 trace(vec3 ray){
         stepSize+=growth;
       }`}
     }
-    ${c?`}`:``}
-  }`:Pn(s,u)}
-  ${c||!l?``:s?`// The entire ordinary bank lies below the sheets.
+    ${l?`}`:``}
+  }`:Jn(c,d)}
+  ${l||!u?``:c?`// The entire ordinary bank lies below the sheets.
   if(heightASL>sheetHeights.x&&h<0.)colour=colour*sheets[2].a+sheets[2].rgb*(1.-trans);`:`if(heightASL>sheetHeights.y&&h<0.)colour=mix(colour,ice.rgb*(1.-trans),ice.a);`}
-  ${Mn(o,c)}colour+=sky*trans;
-  ${c?`// Shreds blur the disc before thicker cloud leaves only its glow.
+  ${Kn(s,l,g,h)}${h?Gn:`colour+=sky*trans;`}
+  ${l?`// Shreds blur the disc before thicker cloud leaves only its glow.
   // A wider image of the same light is dimmer.
   float smear=.0105*(1.-smoothstep(.45,.98,trans));
   float seen=smoothstep(.12,.7,trans)*pow(${Tt}/(${Tt}+smear),2.);
   float disk=glint(sunCos,${Tt},max(.00053,halfPixel)+smear);`:`float seen=smoothstep(.011,.09,trans);
   float disk=glint(sunCos,${Tt},max(.00053,halfPixel));`}
   vec3 core=beamColour();
-  colour+=core*disk*sunPower()*21.*trans*seen${s?`*exp(-5.3*midCover)`:``};
-  ${s?`if(showerCell.z<=0.)`:``}colour=showerLight(colour,ray,h,sunCos,bounds.x,trans);
+  colour+=core*disk*sunPower()*21.*trans*seen${c?`*exp(-5.3*midCover)`:``};
+  ${c?`if(showerCell.z<=0.)`:``}colour=showerLight(colour,ray,h,sunCos,bounds.x,trans);
   // The unbroken solar column is already in the sky integral.
   if(heightASL<baseHeight&&span>0.&&cloud>.06){
-    float roof=${s?`distanceSum+trans*bounds.y`:`bounds.x`};
+    float roof=${c?`distanceSum+trans*bounds.y`:`bounds.x`};
     // Ordinary open sky already includes direct aerosol scattering.
     // The localised shaft model also traces beams through dry slots.
     float receiver=cloudPath>0.?1.:1.-trans;
@@ -1579,8 +1704,8 @@ vec4 trace(vec3 ray){
   }
   // A ground hit is a geometric edge. The height-aware solver already
   // stops at the planet. Filter the flat fallback over one pixel only.
-  float aerial=${o?`0.`:`(1.-smoothstep(-halfPixel,halfPixel,h))*(1.-smoothstep(baseHeight-90.,baseHeight,heightASL))`};
-  ${c?`aerial*=trans;`:``}
+  float aerial=${s?`0.`:`(1.-smoothstep(-halfPixel,halfPixel,h))*(1.-smoothstep(baseHeight-90.,baseHeight,heightASL))`};
+  ${l?`aerial*=trans;`:``}
   // The storm is viewed through the same low, wet valley as the distant
   // terrain. Integrate two exponential layers up to open sky. At grazing
   // angles the curvature of the atmosphere limits the effective path.
@@ -1592,7 +1717,7 @@ vec4 trace(vec3 ray){
   aerial=1.-(1.-aerial)*exp(-lowAir);
   colour=mix(colour,horizonColor,max(aerial,bankMist*.71));
   float droplets=1.;
-  ${s?`if(showerCell.z>0.){
+  ${c?`if(showerCell.z>0.){
     float reach=min(bounds.x*1.35,distanceSum+trans*12000.);
     vec4 veil=localShower(ray,h,sunCos,reach);
     droplets=veil.a;
@@ -1613,26 +1738,26 @@ vec4 trace(vec3 ray){
   }
   // Primary bow in angular space about the antisolar direction. Falling
   // droplets are in front of the sky but behind opaque scene geometry.
-  if(bow>.001&&sunCos<${s?`-.57&&h>-.075`:`-.69&&h>.0`}){
+  if(bow>.001&&sunCos<${c?`-.57&&h>-.075`:`-.69&&h>.0`}){
     float radius=acos(clamp(-sunCos,.0,1.));
-    vec3 channel=(vec3(.736,.719,.701)-radius)*${s?`58.`:`69.`};
+    vec3 channel=(vec3(.736,.719,.701)-radius)*${c?`58.`:`69.`};
     vec3 spectrum=exp(-channel*channel);
     vec2 drops=cloudGrain((origin+ray*1050.+flow)*.00046,1.4);
     float column=.54+.53*smoothstep(.22,.62,drops.g);
-    float visible=smoothstep(${s?`-.056,.014`:`0.,.072`},h)*bow*column*droplets${s?`*.66`:``};
+    float visible=smoothstep(${c?`-.056,.014`:`0.,.072`},h)*bow*column*droplets${c?`*.66`:``};
     float inner=1.-smoothstep(.684,.734,radius);
     colour+=visible*(spectrum*vec3(.24,.182,.194)+vec3(.035,.035,.038)*inner);
-    ${s?`vec3 outer=(vec3(.876,.903,.929)-radius)*44.;
+    ${c?`vec3 outer=(vec3(.876,.903,.929)-radius)*44.;
     colour+=visible*exp(-outer*outer)*vec3(.027,.021,.022);`:``}
   }
   if(mode==1)colour=vec3(1.-trans);
   if(mode==2)colour=vec3(weatherAt(origin+ray*800.+flow));
   // A grazing ray through a raised bank may exceed the finite range
   // of the reflection and history targets' half-float depth channel.
-  float depth=min(65504.,distanceSum+trans*12000.*layerScale);
+  ${h?`depth=min(65504.,depth);`:`float depth=min(65504.,distanceSum+trans*12000.*layerScale);`}
   return vec4(max(colour,vec3(0.)),depth);
 }
-${u?On(!0)+`
+${d?kn(!0)+`
 // Inverse of Three's equirectUv. UV zero addresses the first downloaded
 // row on both backends. Radiance -Y writes the north pole first.
 void main(){
@@ -1648,10 +1773,10 @@ void main(){
   vec2 screen=(uvSky+pixelSize*offset)*2.-1.;
   vec3 ray=normalize(mat3(cameraBasis)*vec3(screen*vec2(aspect,1.)*tanFov,-1.));
   gl_FragColor=trace(ray);
-}`}`;return p?Ln(m):m}var In=[`charge`,`discharge`,`bow`,`mode`,`rainfall`,`snowfall`,`rainFront`,`greenCast`,`showerCell`,`stormAxis`,`stormTiming`,`vortexDisc`,`vortexTurn`];function Ln(e){let t=[];return e.replace(/uniform (int|float|vec4) ([^;]+);/g,(e,n,r)=>{let i=r.split(`,`).map(e=>e.trim()),a=i.filter(e=>!In.includes(e));if(a.length===i.length)return e;for(let e of i)a.includes(e)||t.push(`const ${n} ${e}=${n===`int`?`0`:n===`float`?`0.`:e===`vortexDisc`?`vec4(0.,0.,1.,0.)`:`vec4(0.)`};`);return a.length?`uniform ${n} ${a.join(`,`)};`:``}).replace(`varying vec2 uvSky;
+}`}`;return m?Zn(_):_}var Xn=[`charge`,`discharge`,`bow`,`mode`,`rainfall`,`snowfall`,`rainFront`,`greenCast`,`showerCell`,`stormAxis`,`stormTiming`,`vortexDisc`,`vortexTurn`];function Zn(e){let t=[];return e.replace(/uniform (int|float|vec4) ([^;]+);/g,(e,n,r)=>{let i=r.split(`,`).map(e=>e.trim()),a=i.filter(e=>!Xn.includes(e));if(a.length===i.length)return e;for(let e of i)a.includes(e)||t.push(`const ${n} ${e}=${n===`int`?`0`:n===`float`?`0.`:e===`vortexDisc`?`vec4(0.,0.,1.,0.)`:`vec4(0.)`};`);return a.length?`uniform ${n} ${a.join(`,`)};`:``}).replace(`varying vec2 uvSky;
 `,e=>e+t.join(`
 `)+`
-`)}var Rn=e=>In.every(t=>{let n=e[t]?.value??0;return t===`stormAxis`||t===`vortexTurn`?!0:t===`stormTiming`?n.y===0:t===`vortexDisc`?n.w===0:t===`showerCell`?n.z===0:n.isVector4?n.lengthSq()===0:n===0}),zn=Fn();function Bn(e,t,n,r,i){let a=[],o=[],s,c=(e,t,n,r,i)=>t*16+(i?8:0)+(r?4:0)+(e?2:0)+ +!!n;function l(e,t,n,a,o){return{pass:i+(e?`Layers`:``)+(t?`Forms`+t:o?`Raised`:``)+(n?`Attenuated`:``)+(a?`Calm`:``),source:r(e,t,n,a,o)}}function u(e,r,i,o,s){let u=c(e,r,i,o,s);if(!a[u]){let c=l(e,r,i,o,s);a[u]=t(n,c.source,An,c.pass)}return a[u]}return{describe:l,compile(e,t,n,r,i,a=t>0){let l=c(e,t,n,r,a);return o[l]??=(async()=>{let o=u(e,t,n,r,a);if(o===s)return;let c=new f;c.add(o),await i(c)})().catch(e=>{throw o[l]=null,e})},select(t,n=0,r=!1,i=!1,a=n>0){let o=u(t,n,r,i,a);s!==o&&(s?.removeFromParent(),e.add(o),s=o)},dispose(){for(let e of a)e&&(e.removeFromParent(),e.geometry.dispose(),e.material.dispose())}}}var Vn=1344,Hn=(e,t=0,n=!1,r=!1,i=t>0)=>`
+`)}var Qn=e=>Xn.every(t=>{let n=e[t]?.value??0;return t===`stormAxis`||t===`vortexTurn`?!0:t===`stormTiming`?n.y===0:t===`vortexDisc`?n.w===0:t===`showerCell`?n.z===0:n.isVector4?n.lengthSq()===0:n===0}),$n=Yn();function er(e,t,n,r,i){let a=[],o=[],s,c=(e,t,n,r,i)=>t*16+(i?8:0)+(r?4:0)+(e?2:0)+ +!!n;function l(e,t,n,a,o){return{pass:i+(e?`Layers`:``)+(t?`Forms`+t:o?`Raised`:``)+(n?`Attenuated`:``)+(a?`Calm`:``),source:r(e,t,n,a,o)}}function u(e,r,i,o,s){let u=c(e,r,i,o,s);if(!a[u]){let c=l(e,r,i,o,s);a[u]=t(n,c.source,jn,c.pass)}return a[u]}return{describe:l,compile(e,t,n,r,i,a=t>0){let l=c(e,t,n,r,a);return o[l]??=(async()=>{let o=u(e,t,n,r,a);if(o===s)return;let c=new f;c.add(o),await i(c)})().catch(e=>{throw o[l]=null,e})},select(t,n=0,r=!1,i=!1,a=n>0){let o=u(t,n,r,i,a);s!==o&&(s?.removeFromParent(),e.add(o),s=o)},dispose(){for(let e of a)e&&(e.removeFromParent(),e.geometry.dispose(),e.material.dispose())}}}var tr=1344,nr=(e,t=0,n=!1,r=!1,i=t>0)=>`
 precision highp float;
 varying vec2 uvSky;
 uniform vec3 sunAcross,sunVertical;
@@ -1659,8 +1784,8 @@ uniform int shadeTaps;
 ${t?`uniform float shadeWidth;`:``}
 ${xt(e,i)}
 ${wt(e,i)}
-${yn(t,!0)}
-${L(e)}
+${bn(t,!0)}
+${R(e)}
 void main(){
   vec2 uv=(uvSky-.5)*${t?`shadeWidth`:`2688.`};
   vec3 plane=sunAcross*uv.x+sunVertical*uv.y;
@@ -1690,7 +1815,7 @@ void main(){
     t+=stride;
   }
   gl_FragColor=vec4(1.-exp(-thick),0.,rainPath);
-}`;function Un(e,{makePass:t,target:a}){let s=a({depthBuffer:!1,stencilBuffer:!1,generateMipmaps:!0,format:_,minFilter:x}),c=new f,l=new r(-1,1,1,-1,0,1),d=new n,p=new n,m=new n,h=new n,g=new n,v=new u,y=new i(0,0,0,0),S=new i(0,0,0,0),C=new i(0,0,0,0),w={cloudShadeMap:{value:s.texture},cloudAxisU:{value:new n},cloudAxisV:{value:new n},cloudCentre:{value:m},cloudStrength:{value:0},cloudAir:{value:new b},cloudPath:{value:0}},T={value:16},E={value:2*Vn},D=new n,O=Bn(c,t,{...e,sunAcross:{value:d},sunVertical:{value:p},shadeTaps:T,shadeWidth:E},Hn,`shadow`),k=0,A=0,j=0,M=0,N=0,P=0,F=-1,ee=null,I=null;return{uniforms:w,describe:O.describe,invalidate(){ee=null},release(){s.dispose(),ee=null},draw(t,n,r=0,i=r>0){let a=n===`high`?384:n===`low`?144:256,{origin:u,sunDir:f,skyAxis:_,cloud:b,flow:x,clock:L,snowfall:R,night:z,rainFront:B}=e;k++;let V=e.lightMix.value;w.cloudStrength.value=(1-z.value)*V.x*(.765+.099*b.value)+z.value*V.y*.46;let H=e.sunset.value,te=V.x*(1-z.value)*(1-.96*e.rainfall.value)*(1-.65*R.value)*(1-e.haze.value)*(1-.61*o.smoothstep(b.value,.55,.95));if(w.cloudAir.value.copy(e.cloudBeam.value).multiplyScalar(.8*te),w.cloudPath.value=0,e.strata.value.w){let t=e.drySlot.value.z>0,n=e.strata.value.z*o.smoothstep(b.value,.42,.71),r=t?(.23+4.22*n*n)*(1-.967*H*H):.21;w.cloudPath.value=89e-5+.001*e.haze.value,w.cloudAir.value.multiplyScalar(2.8*r*Math.exp(-2.36*e.midCover.value))}if(e.stormTiming?.value.y>0){let t=e.stormTiming.value.x,n=o.smoothstep(t,20,22.5)-o.smoothstep(t,24,28);w.cloudAir.value.multiplyScalar(1+1.9*n)}if(A&&s.width===a&&ee===e.cloudNoise.value&&I===e.weatherFieldMap.value&&(e.showerCell.value.z<=0||v.distanceToSquared(e.groundWind.value)<4e-4)&&(!e.vortexDisc||Math.hypot(C.x-e.vortexDisc.value.x,C.y-e.vortexDisc.value.y,C.z-e.vortexDisc.value.z)<6&&Math.abs(C.w-e.vortexDisc.value.w)<.02)&&(!e.stormTiming||y.equals(e.stormTiming.value)&&S.equals(e.stormAxis.value))&&Math.abs(B.value-N)<.009&&Math.abs(b.value-j)<.006&&Math.abs(M-R.value)<.02&&Math.abs(P-H)<.009&&h.distanceToSquared(f.value)<3e-6&&g.distanceToSquared(x.value)<.52&&m.distanceToSquared(u.value)<.56&&Math.abs(L.value-F)<.185)return;P=H,v.copy(e.groundWind.value),e.vortexDisc&&C.copy(e.vortexDisc.value),e.stormTiming&&(y.copy(e.stormTiming.value),S.copy(e.stormAxis.value)),m.copy(u.value),h.copy(f.value),d.crossVectors(_.value,h),d.lengthSq()<1e-6&&d.set(+(Math.abs(h.x)<.75),0,Math.abs(h.x)<.75?0:1).projectOnPlane(h),d.normalize(),p.crossVectors(h,d).normalize();let U=Vn;for(let t=0;t<r;t++){let n=e[`formCentre`+t].value,r=e[`formScale`+t].value;D.set(n.x,n.y,n.z).sub(m);let i=Math.max(Math.abs(D.dot(d)),Math.abs(D.dot(p))),a=.5*Math.hypot(1/r.x,1/r.y,1/r.z);U=Math.max(U,(i+a)/.85)}E.value=2*U;let ne=1/E.value;w.cloudAxisU.value.copy(d).multiplyScalar(ne),w.cloudAxisV.value.copy(p).multiplyScalar(ne);let W=1-o.smoothstep(Math.abs(h.dot(_.value)),.07,.42);T.value=n===`high`?26+Math.round(6*W):n===`low`?10+Math.round(4*W):17+Math.round(10*W),g.copy(x.value),j=b.value,F=L.value,M=R.value,N=B.value,s.setSize(a,a),O.select(e.strata.value.w>0,r,!1,!1,i),t.setRenderTarget(s),t.render(c,l),A++,ee=e.cloudNoise.value,I=e.weatherFieldMap.value},stats:()=>({width:s.width,taps:T.value,frames:k,writes:A}),dispose(){O.dispose(),s.dispose()}}}var Wn=`
+}`;function rr(e,{makePass:t,target:a}){let s=a({depthBuffer:!1,stencilBuffer:!1,generateMipmaps:!0,format:_,minFilter:x}),c=new f,l=new r(-1,1,1,-1,0,1),d=new n,p=new n,m=new n,h=new n,g=new n,v=new u,y=new i(0,0,0,0),S=new i(0,0,0,0),C=new i(0,0,0,0),w={cloudShadeMap:{value:s.texture},cloudAxisU:{value:new n},cloudAxisV:{value:new n},cloudCentre:{value:m},cloudStrength:{value:0},cloudAir:{value:new b},cloudPath:{value:0}},T={value:16},E={value:2*tr},D=new n,O=er(c,t,{...e,sunAcross:{value:d},sunVertical:{value:p},shadeTaps:T,shadeWidth:E},nr,`shadow`),k=0,A=0,j=0,M=0,N=0,P=0,F=-1,I=null,L=null;return{uniforms:w,describe:O.describe,invalidate(){I=null},release(){s.dispose(),I=null},draw(t,n,r=0,i=r>0){let a=n===`high`?384:n===`low`?144:256,{origin:u,sunDir:f,skyAxis:_,cloud:b,flow:x,clock:R,snowfall:z,night:B,rainFront:ee}=e;k++;let V=e.lightMix.value;w.cloudStrength.value=(1-B.value)*V.x*(.765+.099*b.value)+B.value*V.y*.46;let H=e.sunset.value,te=V.x*(1-B.value)*(1-.96*e.rainfall.value)*(1-.65*z.value)*(1-e.haze.value)*(1-.61*o.smoothstep(b.value,.55,.95));if(w.cloudAir.value.copy(e.cloudBeam.value).multiplyScalar(.8*te),w.cloudPath.value=0,e.strata.value.w){let t=e.drySlot.value.z>0,n=e.strata.value.z*o.smoothstep(b.value,.42,.71),r=t?(.23+4.22*n*n)*(1-.967*H*H):.21;w.cloudPath.value=89e-5+.001*e.haze.value,w.cloudAir.value.multiplyScalar(2.8*r*Math.exp(-2.36*e.midCover.value))}if(e.stormTiming?.value.y>0){let t=e.stormTiming.value.x,n=o.smoothstep(t,20,22.5)-o.smoothstep(t,24,28);w.cloudAir.value.multiplyScalar(1+1.9*n)}if(A&&s.width===a&&I===e.cloudNoise.value&&L===e.weatherFieldMap.value&&(e.showerCell.value.z<=0||v.distanceToSquared(e.groundWind.value)<4e-4)&&(!e.vortexDisc||Math.hypot(C.x-e.vortexDisc.value.x,C.y-e.vortexDisc.value.y,C.z-e.vortexDisc.value.z)<6&&Math.abs(C.w-e.vortexDisc.value.w)<.02)&&(!e.stormTiming||y.equals(e.stormTiming.value)&&S.equals(e.stormAxis.value))&&Math.abs(ee.value-N)<.009&&Math.abs(b.value-j)<.006&&Math.abs(M-z.value)<.02&&Math.abs(P-H)<.009&&h.distanceToSquared(f.value)<3e-6&&g.distanceToSquared(x.value)<.52&&m.distanceToSquared(u.value)<.56&&Math.abs(R.value-F)<.185)return;P=H,v.copy(e.groundWind.value),e.vortexDisc&&C.copy(e.vortexDisc.value),e.stormTiming&&(y.copy(e.stormTiming.value),S.copy(e.stormAxis.value)),m.copy(u.value),h.copy(f.value),d.crossVectors(_.value,h),d.lengthSq()<1e-6&&d.set(+(Math.abs(h.x)<.75),0,Math.abs(h.x)<.75?0:1).projectOnPlane(h),d.normalize(),p.crossVectors(h,d).normalize();let U=tr;for(let t=0;t<r;t++){let n=e[`formCentre`+t].value,r=e[`formScale`+t].value;D.set(n.x,n.y,n.z).sub(m);let i=Math.max(Math.abs(D.dot(d)),Math.abs(D.dot(p))),a=.5*Math.hypot(1/r.x,1/r.y,1/r.z);U=Math.max(U,(i+a)/.85)}E.value=2*U;let ne=1/E.value;w.cloudAxisU.value.copy(d).multiplyScalar(ne),w.cloudAxisV.value.copy(p).multiplyScalar(ne);let W=1-o.smoothstep(Math.abs(h.dot(_.value)),.07,.42);T.value=n===`high`?26+Math.round(6*W):n===`low`?10+Math.round(4*W):17+Math.round(10*W),g.copy(x.value),j=b.value,F=R.value,M=z.value,N=ee.value,s.setSize(a,a),O.select(e.strata.value.w>0,r,!1,!1,i),t.setRenderTarget(s),t.render(c,l),A++,I=e.cloudNoise.value,L=e.weatherFieldMap.value},stats:()=>({width:s.width,taps:T.value,frames:k,writes:A}),dispose(){O.dispose(),s.dispose()}}}var ir=`
 precision highp float;
 varying vec2 uvSky;
 uniform sampler2D presentFrame,previousFrame;
@@ -1790,9 +1915,9 @@ void main(){
   if(bare>0.)now.rgb=mix(now.rgb,enlarged(p).rgb,bare);
   float depth=mix(now.a,history.a,clamp(reuse,0.,.77));
   gl_FragColor=vec4(mix(now.rgb,limited,reuse),depth);
-}`;function Gn(e=0){let t={index:0,count:1},r=0,s=!1,c=Math.max(1,Math.round(e*.618)),l=(e,t)=>t?l(t,e%t):e;for(;l(c,e)>1;)c++;let d=new m,f=new m,p=new m,h=0,g=0,_=!1,v=new m,y=new b,x=new n,S=new n,C=new n,w=new u,T=new n,E=new n,D=new i(0,0,0,0),O=new u,k=new u,A=new i(0,0,0,0),j=new i(0,0,0,0),M=new i(0,0,0,0),N=new i(0,0,0,0),P=new a,F=new n,ee=new a,I=[[-.25,.25],[.25,-.25],[-.25,-.25],[.25,.25]],L={presentFrame:{value:null},previousFrame:{value:null},toPrevious:{value:P},oldLens:{value:w},oldOffset:{value:D},moved:{value:F},previousBasis:{value:new a},scaledView:{value:0},retention:{value:0},tracking:{value:0},settle:{value:0},wide:{value:0},raised:{value:0},scale:{value:new u(1,1)}},R={first:0,reused:0,stationary:0,settling:0,traced:[0,0]},z=-1,B=0,V=-1,H,te,U,ne,W,re,G,K,q,J,ie;function ae(n,i,a,l,u,m=!1){let b=ie===u&&H===i.cloudNoise.value&&te===i.weatherFieldMap.value&&V===i.mode.value,ae=i.showerCell?.value.z>0?k.distanceTo(i.groundWind.value):0,Y=i.clock.value-z,oe=b?Math.max(x.distanceTo(i.sunDir.value),O.distanceTo(i.lightMix.value),Math.abs(i.cloud.value-U),Math.abs(i.night.value-W),Math.abs(i.sunset.value-re),Math.abs(i.haze.value-ne),Math.min((i.flashScale?.value??1)>1?.05:1,Math.abs((i.charge?.value??0)-h)*.8),Math.abs(i.rainfall.value-G),Math.abs(i.snowfall.value-K),Math.abs((i.bow?.value??0)-g),Math.abs(i.rainFront.value-q),Math.abs(i.airSpeed.value-J)*.25,ae*.15):1/0,se=n.projectionMatrix.elements,X=v.elements,ce=Math.max(Math.abs(se[8]-X[8]),Math.abs(se[9]-X[9]),Math.abs(se[1]-X[1]),Math.abs(se[4]-X[4]));if(b&&Y===0&&oe===0&&(!i.stormTiming||A.equals(i.stormTiming.value)&&j.equals(i.stormAxis.value))&&(!i.vortexDisc||M.equals(i.vortexDisc.value)&&N.equals(i.vortexTurn.value))&&C.equals(i.flow.value)&&y.equals(i.horizonColor.value)&&n.matrixWorld.equals(p)&&ce<1e-12&&Math.abs(se[0]-X[0])<1e-12&&Math.abs(se[5]-X[5])<1e-12&&(!m||e&&V===0)){if(m&&(r=0,s=!1),s&&t.index+1<t.count)return t.index++,R.settling--,`settle`;if(s=!1,r>=e||V!==0)return R.settling=0,R.stationary++,`hold`;t.index=0,t.count=Math.max(1,Math.min(8,Math.round(a*l/21e4))),s=!0;let n=++r;return R.settling=(e-n+1)*t.count-1,i.offset.value.set((.5+n*.7548776662)%1-.5,(.5+n*.569840291)%1-.5),i.jitter.value=1+n*c%e/e,L.settle.value=n,L.retention.value=L.tracking.value=0,i.pixelSize.value.set(1/a,1/l),L.scale.value.set(1,1),R.traced[0]=a,R.traced[1]=l,`settle`}r=0,s=!1,R.settling=e,t.index=0,t.count=1,L.wide.value=(i.layerScale?.value??1)>1?.75:0,L.settle.value=0,E.setFromMatrixColumn(n.matrixWorld,2),n.scaled&&E.normalize();let Z=S.distanceToSquared(i.origin.value),le=6+12*((i.layerScale?.value??1)-1),ue=b&&V===0&&Y>0&&Y<.19&&oe<.058&&C.distanceToSquared(i.flow.value)<9&&Z<le*le&&E.dot(T)>.925&&ce<.25&&Math.abs(se[5]/X[5]-1)<.13&&Math.abs(se[0]/X[0]-1)<.13;if(ue){ee.setFromMatrix4(f),d.multiplyMatrices(f,n.matrixWorld),P.setFromMatrix4(d),n.asymmetric&&P.multiply(n.rayBasis);let e=P.elements;for(let t=0;t<3;t++)e[t]/=se[0],e[3+t]/=se[5];w.set(X[0]*.5,X[5]*.5),D.set(X[8]*.5,X[9]*.5,X[4]*.5,X[1]*.5),L.scaledView.value=+!!_,_&&L.previousBasis.value.setFromMatrix4(p),F.copy(i.origin.value).sub(S).add(i.flow.value).sub(C).applyMatrix3(ee),L.retention.value=Math.max(.56,.928-oe*3.1-Y*.43-.11*o.smoothstep(Z,36,900)),i.offset.value.fromArray(I[B%4]),B++,i.jitter.value=B*.61803398875%1,R.reused++}else B=0,L.retention.value=0,i.offset.value.set(0,0),i.jitter.value=e?1e-5:0,R.first++;let de=ue&&Z>=36;L.tracking.value=de?o.smoothstep(Z,36,103):0;let fe=ue?de?.6:.5:e&&i.mode.value===0?.6:1,pe=Math.ceil(a*fe),me=Math.ceil(l*fe);return i.pixelSize.value.set(1/pe,1/me),L.scale.value.set(pe/a,me/l),R.traced[0]=pe,R.traced[1]=me,ue?de?`rapid`:`motion`:`first`}function Y(e,t,n){S.copy(t.origin.value),x.copy(t.sunDir.value),C.copy(t.flow.value),O.copy(t.lightMix.value),t.groundWind&&k.copy(t.groundWind.value),f.copy(e.matrixWorldInverse),T.copy(E),_=e.scaled,p.copy(e.matrixWorld),v.copy(e.projectionMatrix),y.copy(t.horizonColor.value),h=t.charge?.value??0,g=t.bow?.value??0,t.vortexDisc&&(M.copy(t.vortexDisc.value),N.copy(t.vortexTurn.value)),t.stormTiming&&(A.copy(t.stormTiming.value),j.copy(t.stormAxis.value)),z=t.clock.value,V=t.mode.value,H=t.cloudNoise.value,te=t.weatherFieldMap.value,U=t.cloud.value,ne=t.haze.value,W=t.night.value,re=t.sunset.value,G=t.rainfall.value,K=t.snowfall.value,q=t.rainFront.value,J=t.airSpeed.value,ie=n}return{resolve:L,stats:R,strip:t,prepare:ae,save:Y,invalidate:()=>{ie=void 0}}}function Kn(e,t){if(!Number.isSafeInteger(e)||e<=0)throw RangeError(`${t} must be a positive safe integer`)}function qn(e,t,n,r,i){let a=Math.max(n,r,i),o=t*4;if(a===0){e[o]=0,e[o+1]=0,e[o+2]=0,e[o+3]=0;return}let s=Math.floor(Math.log2(a))+1,c=2**s;a>=c?s++:a<c/2&&s--,s=Math.max(-127,Math.min(127,s));let l=2**(8-s);e[o]=Math.min(255,Math.floor(n*l)),e[o+1]=Math.min(255,Math.floor(r*l)),e[o+2]=Math.min(255,Math.floor(i*l)),e[o+3]=s+128}function Jn(e,t,n,r){let i=e[n*4+t],a=n+1,o=Math.min(r,n+127);for(;a<o&&e[a*4+t]===i;)a++;return a-n}function Yn(e,t,n,r,i){let a=0;for(;a<n;){let o=Jn(e,t,a,n);if(o>=4){r[i++]=128+o,r[i++]=e[a*4+t],a+=o;continue}let s=a;for(a+=o;a<n&&a-s<128;){let r=Jn(e,t,a,n);if(r>=4)break;let i=Math.min(r,128-(a-s));if(a+=i,i<r)break}let c=a-s;r[i++]=c;for(let n=s;n<a;n++)r[i++]=e[n*4+t]}return i}function Xn(e,t,n,r){let i=new Uint8Array(t*4);for(let a=0;a<t;a++){let t=r+a*n;qn(i,a,Math.max(0,e[t]),Math.max(0,e[t+1]),Math.max(0,e[t+2]))}if(t<8||t>32767)return i;let a=4+4*(t+Math.ceil(t/128)),o=new Uint8Array(a);o[0]=2,o[1]=2,o[2]=t>>8,o[3]=t&255;let s=4;for(let e=0;e<4;e++)s=Yn(i,e,t,o,s);return s===o.length?o:o.slice(0,s)}function Zn(e,t){if(Kn(e,`width`),Kn(t,`height`),!Number.isSafeInteger(e*4))throw RangeError(`width is too large`);let n=`#?RADIANCE\nFORMAT=32-bit_rle_rgbe\n\n-Y ${t} +X ${e}\n`,r=new TextEncoder().encode(n),i=[],a=0,o=r.length,s;return{writeRow(n,r=4,c=0){if(s)throw TypeError(`cannot write after finish()`);if(a>=t)throw RangeError(`all image rows have already been written`);if(!(n instanceof Float32Array))throw TypeError(`row must be a Float32Array`);if(r!==3&&r!==4)throw RangeError(`stride must be 3 or 4`);if(!Number.isSafeInteger(c)||c<0)throw RangeError(`offset must be a non-negative safe integer`);let l=c+e*r-1;if(!Number.isSafeInteger(l)||l>=n.length)throw RangeError(`row does not contain enough RGB components`);for(let t=0;t<e;t++){let e=c+t*r;if(!Number.isFinite(n[e])||!Number.isFinite(n[e+1])||!Number.isFinite(n[e+2]))throw RangeError(`row RGB components must be finite`)}let u=Xn(n,e,r,c);i.push(u),o+=u.length,a++},finish(){if(s)return s;if(a!==t)throw RangeError(`expected ${t} rows, received ${a}`);s=new Uint8Array(o),s.set(r);let e=r.length;for(let t of i)s.set(t,e),e+=t.length;return i.length=0,s}}}function Qn(e,t,n){let r={};for(let[i,{value:a}]of Object.entries(t))if(i.startsWith(`form`)&&a?.isTexture){if(!n.has(a)){let t=a.clone();t.wrapR=a.wrapR;let r=a.image;t.source=new l(i===`formLightGrid`?{...r,data:r.data.slice()}:r),i===`formNoise`&&(t.generateMipmaps=!0,e.isWebGLRenderer&&te(e,t)),t.needsUpdate=!0,n.set(a,t)}r[i]={value:n.get(a)}}else r[i]={value:a?.isTexture?a:a?.clone?.()??a};return r}async function $n(e,t,{width:n,forms:i,raised:a=i>0,atmosphere:o,settings:s,makePass:c,target:l,offscreen:d,disposed:p,network:m}){let h=n/2,g=32768/n,_=Zn(n,h),v=e.isWebGLRenderer?new Float32Array(4*g*n):null,y=new r(-1,1,1,-1,0,1),b=new f,x=new Map,C,T,E;try{let r=Qn(e,t,x),f=r.strata.value.w>0;r.stripe={value:new u(0,g/h)},r.pixelSize.value.set(1/n,1/h),r.steps.value=s.steps*4,r.sampleBudget.value=s.steps,r.lightSteps.value=s.lights,r.jitter.value=r.mode.value=0,C=Un(r,{makePass:c,target:l}),Object.assign(r,C.uniforms),T=c(r,Fn({atmosphere:o,layered:f,forms:i,raised:a,panorama:!0,network:m}),An,`panorama`+(o?`Air`:``)+(f?`Layers`:``)+i+(a&&!i?`Raised`:``)+(m?`Neural`:``)),T.material.toneMapped=!1,b.add(T),E=l({type:S,minFilter:w,magFilter:w,depthBuffer:!1,stencilBuffer:!1}),E.setSize(n,g);for(let t=0;t<h;t+=g){r.stripe.value.x=t/h;let o=await d(()=>(t===0&&C.draw(e,`high`,i,a),e.setRenderTarget(E),e.render(b,y),v?e.readRenderTargetPixelsAsync(E,0,0,n,g,v):e.readRenderTargetPixelsAsync(E,0,0,n,g)));if(p())throw Error(`Sky disposed during export`);if(!(o instanceof Float32Array)||o.length!==n*g*4)throw Error(`Expected linear RGBA float pixels from sky export`);for(let e=0;e<g;e++)_.writeRow(o,4,e*n*4)}return _.finish()}finally{T?.geometry.dispose(),T?.material.dispose(),E?.dispose(),C?.dispose();for(let e of x.values())e.dispose()}}var er={low:{height:216,steps:24,lights:3},medium:{height:432,steps:48,lights:5},high:{height:768,steps:76,lights:6}};function tr(t,n,r=An){let i=new e({depthWrite:!1,depthTest:!1,uniforms:t,vertexShader:r,fragmentShader:n}),a=new g(new h(2,2),i);return a.frustumCulled=!1,a}var nr=e=>new p(1,1,e);function rr(e){let t=new i,n=new i,r=new i,a=new i,o,s,c,l;function u(i){if(o=s=c=!1,l=e.getScissorTest?.()??!1,!e.isWebGLRenderer){l&&e.setScissorTest(!1);return}let u=e.getPixelRatio();e.getViewport(t),e.getCurrentViewport(a),o=!a.equals(i?.viewport??r.copy(t).multiplyScalar(u).floor()),e.getScissor(n),r.copy(n).multiplyScalar(u);let d=i?.scissor??a.copy(r).floor();if(!r.round().equals(d)){let t=e.getContext();s=!r.fromArray(t.getParameter(t.SCISSOR_BOX)).equals(d)}if(i&&l!==i.scissorTest){let t=e.getContext();c=t.isEnabled(t.SCISSOR_TEST)===l}}function d(){o&&e.setViewport(t),s&&e.setScissor(n),(c||!e.isWebGLRenderer&&l)&&e.setScissorTest(l)}return function(t){let n=e.getRenderTarget(),r=e.getActiveCubeFace(),i=e.getActiveMipmapLevel(),a=e.xr.enabled,o=e.getMRT?.();u(n),e.xr.enabled=!1;try{return o&&e.setMRT(null),t()}finally{e.xr.enabled=a,o&&e.setMRT(o),e.setRenderTarget(n,r,i),d()}}}async function ir(e,t,s,l,d,p=null,h=null,g=[],_=``,v=0,y=!1){let x=p?.makePass??tr,S=()=>(p?.target??nr)({type:c,depthBuffer:!1,stencilBuffer:!1}),C=ft(d),w=rn(d),T=new b,E=new b().fromArray(Dt);p||te(s,C.volume.value);let D={broadBeam:{value:new b},baseBeam:{value:new b},crestBeam:{value:new b},airColumn:{value:new a},returnDepth:{value:new n},bankScreen:{value:new i},aerosolReturn:{value:new n},midPaths:{value:new a},icePaths:{value:new a},cloudBeam:{value:new b},middleBeam:{value:new b},iceBeam:{value:new b},skyDiffuse:{value:new b},groundAlbedo:{value:d.groundAlbedo},fairDay:{value:0},aureole:{value:310},sheetDepth:{value:0},clearLoss:{value:new n},airGain:{value:1},airNight:{value:0},rainfall:{value:0},snowfall:{value:0},rainFront:{value:0},airSpeed:{value:1},solarDir:l.sunDir,moonDir:{value:new n(.45,.65,-.5).normalize()},lightMix:{value:new u(1,0)},...l,weatherFieldMap:{value:C.coverage},cloudNoise:C.volume,daylightAir:C.daylight,origin:{value:new n},skyAxis:{value:new n},heightASL:{value:0},updraft:{value:new n},cameraBasis:{value:new m},aspect:{value:1},tanFov:{value:1},steps:{value:0},sampleBudget:{value:1},lightSteps:{value:0},mode:{value:0},jitter:{value:0},pixelSize:{value:new u},offset:{value:new u}},O=lt(D,g,s);g.length&&await O.initialize();let k=Un(D,{makePass:x,target:p?.target??nr});Object.assign(D,k.uniforms);let A=S(),j=new f,M=new r(-1,1,1,-1,0,1),N=Bn(j,x,D,(e,t,n,r,i)=>!e&&!h&&!t&&!r&&!i?zn:Fn({atmosphere:!!h,layered:e,forms:t,raised:i,network:_,attenuated:n,calm:r}),(h?`traceAir`:`trace`)+(_?`Neural`:``));if(p){let e=g.length,t=e>0,n=[{pass:`resolve`,source:Wn},{pass:`display`,source:kn},k.describe(!1,e,!1,!1,t),N.describe(!1,e,g.some(e=>e.sunLoss>0),y,t)];h&&n.push({pass:`air`,source:pe}),await p.prepare(n),await re()}let P=h&&await de(h,{makePass:x,target:p?.target??nr,uniforms:D,vertex:`
+}`;function ar(e=0){let t={index:0,count:1},r=0,s=!1,c=Math.max(1,Math.round(e*.618)),l=(e,t)=>t?l(t,e%t):e;for(;l(c,e)>1;)c++;let d=new m,f=new m,p=new m,h=0,g=0,_=!1,v=new m,y=new b,x=new n,S=new n,C=new n,w=new u,T=new n,E=new n,D=new i(0,0,0,0),O=new u,k=new u,A=new i(0,0,0,0),j=new i(0,0,0,0),M=new i(0,0,0,0),N=new i(0,0,0,0),P=new a,F=new n,I=new a,L=[[-.25,.25],[.25,-.25],[-.25,-.25],[.25,.25]],R={presentFrame:{value:null},previousFrame:{value:null},toPrevious:{value:P},oldLens:{value:w},oldOffset:{value:D},moved:{value:F},previousBasis:{value:new a},scaledView:{value:0},retention:{value:0},tracking:{value:0},settle:{value:0},wide:{value:0},raised:{value:0},scale:{value:new u(1,1)}},z={first:0,reused:0,stationary:0,settling:0,traced:[0,0]},B=-1,ee=0,V=-1,H,te,U,ne,W,re,G,K,q,J,ie;function ae(n,i,a,l,u,m=!1){let b=ie===u&&H===i.cloudNoise.value&&te===i.weatherFieldMap.value&&V===i.mode.value,ae=i.showerCell?.value.z>0?k.distanceTo(i.groundWind.value):0,Y=i.clock.value-B,oe=b?Math.max(x.distanceTo(i.sunDir.value),O.distanceTo(i.lightMix.value),Math.abs(i.cloud.value-U),Math.abs(i.night.value-W),Math.abs(i.sunset.value-re),Math.abs(i.haze.value-ne),Math.min((i.flashScale?.value??1)>1?.05:1,Math.abs((i.charge?.value??0)-h)*.8),Math.abs(i.rainfall.value-G),Math.abs(i.snowfall.value-K),Math.abs((i.bow?.value??0)-g),Math.abs(i.rainFront.value-q),Math.abs(i.airSpeed.value-J)*.25,ae*.15):1/0,se=n.projectionMatrix.elements,X=v.elements,ce=Math.max(Math.abs(se[8]-X[8]),Math.abs(se[9]-X[9]),Math.abs(se[1]-X[1]),Math.abs(se[4]-X[4]));if(b&&Y===0&&oe===0&&(!i.stormTiming||A.equals(i.stormTiming.value)&&j.equals(i.stormAxis.value))&&(!i.vortexDisc||M.equals(i.vortexDisc.value)&&N.equals(i.vortexTurn.value))&&C.equals(i.flow.value)&&y.equals(i.horizonColor.value)&&n.matrixWorld.equals(p)&&ce<1e-12&&Math.abs(se[0]-X[0])<1e-12&&Math.abs(se[5]-X[5])<1e-12&&(!m||e&&V===0)){if(m&&(r=0,s=!1),s&&t.index+1<t.count)return t.index++,z.settling--,`settle`;if(s=!1,r>=e||V!==0)return z.settling=0,z.stationary++,`hold`;t.index=0,t.count=Math.max(1,Math.min(8,Math.round(a*l/21e4))),s=!0;let n=++r;return z.settling=(e-n+1)*t.count-1,i.offset.value.set((.5+n*.7548776662)%1-.5,(.5+n*.569840291)%1-.5),i.jitter.value=1+n*c%e/e,R.settle.value=n,R.retention.value=R.tracking.value=0,i.pixelSize.value.set(1/a,1/l),R.scale.value.set(1,1),z.traced[0]=a,z.traced[1]=l,`settle`}r=0,s=!1,z.settling=e,t.index=0,t.count=1,R.wide.value=(i.layerScale?.value??1)>1?.75:0,R.settle.value=0,E.setFromMatrixColumn(n.matrixWorld,2),n.scaled&&E.normalize();let Z=S.distanceToSquared(i.origin.value),le=6+12*((i.layerScale?.value??1)-1),ue=b&&V===0&&Y>0&&Y<.19&&oe<.058&&C.distanceToSquared(i.flow.value)<9&&Z<le*le&&E.dot(T)>.925&&ce<.25&&Math.abs(se[5]/X[5]-1)<.13&&Math.abs(se[0]/X[0]-1)<.13;if(ue){I.setFromMatrix4(f),d.multiplyMatrices(f,n.matrixWorld),P.setFromMatrix4(d),n.asymmetric&&P.multiply(n.rayBasis);let e=P.elements;for(let t=0;t<3;t++)e[t]/=se[0],e[3+t]/=se[5];w.set(X[0]*.5,X[5]*.5),D.set(X[8]*.5,X[9]*.5,X[4]*.5,X[1]*.5),R.scaledView.value=+!!_,_&&R.previousBasis.value.setFromMatrix4(p),F.copy(i.origin.value).sub(S).add(i.flow.value).sub(C).applyMatrix3(I),R.retention.value=Math.max(.56,.928-oe*3.1-Y*.43-.11*o.smoothstep(Z,36,900)),i.offset.value.fromArray(L[ee%4]),ee++,i.jitter.value=ee*.61803398875%1,z.reused++}else ee=0,R.retention.value=0,i.offset.value.set(0,0),i.jitter.value=e?1e-5:0,z.first++;let de=ue&&Z>=36;R.tracking.value=de?o.smoothstep(Z,36,103):0;let fe=ue?de?.6:.5:e&&i.mode.value===0?.6:1,pe=Math.ceil(a*fe),me=Math.ceil(l*fe);return i.pixelSize.value.set(1/pe,1/me),R.scale.value.set(pe/a,me/l),z.traced[0]=pe,z.traced[1]=me,ue?de?`rapid`:`motion`:`first`}function Y(e,t,n){S.copy(t.origin.value),x.copy(t.sunDir.value),C.copy(t.flow.value),O.copy(t.lightMix.value),t.groundWind&&k.copy(t.groundWind.value),f.copy(e.matrixWorldInverse),T.copy(E),_=e.scaled,p.copy(e.matrixWorld),v.copy(e.projectionMatrix),y.copy(t.horizonColor.value),h=t.charge?.value??0,g=t.bow?.value??0,t.vortexDisc&&(M.copy(t.vortexDisc.value),N.copy(t.vortexTurn.value)),t.stormTiming&&(A.copy(t.stormTiming.value),j.copy(t.stormAxis.value)),B=t.clock.value,V=t.mode.value,H=t.cloudNoise.value,te=t.weatherFieldMap.value,U=t.cloud.value,ne=t.haze.value,W=t.night.value,re=t.sunset.value,G=t.rainfall.value,K=t.snowfall.value,q=t.rainFront.value,J=t.airSpeed.value,ie=n}return{resolve:R,stats:z,strip:t,prepare:ae,save:Y,invalidate:()=>{ie=void 0}}}function or(e,t){if(!Number.isSafeInteger(e)||e<=0)throw RangeError(`${t} must be a positive safe integer`)}function sr(e,t,n,r,i){let a=Math.max(n,r,i),o=t*4;if(a===0){e[o]=0,e[o+1]=0,e[o+2]=0,e[o+3]=0;return}let s=Math.floor(Math.log2(a))+1,c=2**s;a>=c?s++:a<c/2&&s--,s=Math.max(-127,Math.min(127,s));let l=2**(8-s);e[o]=Math.min(255,Math.floor(n*l)),e[o+1]=Math.min(255,Math.floor(r*l)),e[o+2]=Math.min(255,Math.floor(i*l)),e[o+3]=s+128}function cr(e,t,n,r){let i=e[n*4+t],a=n+1,o=Math.min(r,n+127);for(;a<o&&e[a*4+t]===i;)a++;return a-n}function lr(e,t,n,r,i){let a=0;for(;a<n;){let o=cr(e,t,a,n);if(o>=4){r[i++]=128+o,r[i++]=e[a*4+t],a+=o;continue}let s=a;for(a+=o;a<n&&a-s<128;){let r=cr(e,t,a,n);if(r>=4)break;let i=Math.min(r,128-(a-s));if(a+=i,i<r)break}let c=a-s;r[i++]=c;for(let n=s;n<a;n++)r[i++]=e[n*4+t]}return i}function ur(e,t,n,r){let i=new Uint8Array(t*4);for(let a=0;a<t;a++){let t=r+a*n;sr(i,a,Math.max(0,e[t]),Math.max(0,e[t+1]),Math.max(0,e[t+2]))}if(t<8||t>32767)return i;let a=4+4*(t+Math.ceil(t/128)),o=new Uint8Array(a);o[0]=2,o[1]=2,o[2]=t>>8,o[3]=t&255;let s=4;for(let e=0;e<4;e++)s=lr(i,e,t,o,s);return s===o.length?o:o.slice(0,s)}function dr(e,t){if(or(e,`width`),or(t,`height`),!Number.isSafeInteger(e*4))throw RangeError(`width is too large`);let n=`#?RADIANCE\nFORMAT=32-bit_rle_rgbe\n\n-Y ${t} +X ${e}\n`,r=new TextEncoder().encode(n),i=[],a=0,o=r.length,s;return{writeRow(n,r=4,c=0){if(s)throw TypeError(`cannot write after finish()`);if(a>=t)throw RangeError(`all image rows have already been written`);if(!(n instanceof Float32Array))throw TypeError(`row must be a Float32Array`);if(r!==3&&r!==4)throw RangeError(`stride must be 3 or 4`);if(!Number.isSafeInteger(c)||c<0)throw RangeError(`offset must be a non-negative safe integer`);let l=c+e*r-1;if(!Number.isSafeInteger(l)||l>=n.length)throw RangeError(`row does not contain enough RGB components`);for(let t=0;t<e;t++){let e=c+t*r;if(!Number.isFinite(n[e])||!Number.isFinite(n[e+1])||!Number.isFinite(n[e+2]))throw RangeError(`row RGB components must be finite`)}let u=ur(n,e,r,c);i.push(u),o+=u.length,a++},finish(){if(s)return s;if(a!==t)throw RangeError(`expected ${t} rows, received ${a}`);s=new Uint8Array(o),s.set(r);let e=r.length;for(let t of i)s.set(t,e),e+=t.length;return i.length=0,s}}}function fr(e,t,n){let r={};for(let[i,{value:a}]of Object.entries(t))if(i.startsWith(`form`)&&a?.isTexture){if(!n.has(a)){let t=a.clone();t.wrapR=a.wrapR;let r=a.image;t.source=new l(i===`formLightGrid`?{...r,data:r.data.slice()}:r),i===`formNoise`&&(t.generateMipmaps=!0,e.isWebGLRenderer&&te(e,t)),t.needsUpdate=!0,n.set(a,t)}r[i]={value:n.get(a)}}else r[i]={value:a?.isTexture?a:a?.clone?.()??a};return r}async function pr(e,t,{width:n,forms:i,raised:a=i>0,atmosphere:o,settings:s,makePass:c,target:l,offscreen:d,disposed:p,network:m}){let h=n/2,g=32768/n,_=dr(n,h),v=e.isWebGLRenderer?new Float32Array(4*g*n):null,y=new r(-1,1,1,-1,0,1),b=new f,x=new Map,C,T,E;try{let r=fr(e,t,x),f=r.strata.value.w>0;r.stripe={value:new u(0,g/h)},r.pixelSize.value.set(1/n,1/h),r.steps.value=s.steps*4,r.sampleBudget.value=s.steps,r.lightSteps.value=s.lights,r.jitter.value=r.mode.value=0,C=rr(r,{makePass:c,target:l}),Object.assign(r,C.uniforms),T=c(r,Yn({atmosphere:o,layered:f,forms:i,raised:a,panorama:!0,network:m}),jn,`panorama`+(o?`Air`:``)+(f?`Layers`:``)+i+(a&&!i?`Raised`:``)+(m?`Neural`:``)),T.material.toneMapped=!1,b.add(T),E=l({type:S,minFilter:w,magFilter:w,depthBuffer:!1,stencilBuffer:!1}),E.setSize(n,g);for(let t=0;t<h;t+=g){r.stripe.value.x=t/h;let o=await d(()=>(t===0&&C.draw(e,`high`,i,a),e.setRenderTarget(E),e.render(b,y),v?e.readRenderTargetPixelsAsync(E,0,0,n,g,v):e.readRenderTargetPixelsAsync(E,0,0,n,g)));if(p())throw Error(`Sky disposed during export`);if(!(o instanceof Float32Array)||o.length!==n*g*4)throw Error(`Expected linear RGBA float pixels from sky export`);for(let e=0;e<g;e++)_.writeRow(o,4,e*n*4)}return _.finish()}finally{T?.geometry.dispose(),T?.material.dispose(),E?.dispose(),C?.dispose();for(let e of x.values())e.dispose()}}var mr={low:{height:216,steps:24,lights:3},medium:{height:432,steps:48,lights:5},high:{height:768,steps:76,lights:6}};function hr(t,n,r=jn){let i=new e({depthWrite:!1,depthTest:!1,uniforms:t,vertexShader:r,fragmentShader:n}),a=new g(new h(2,2),i);return a.frustumCulled=!1,a}var gr=e=>new p(1,1,e);function _r(e){let t=new i,n=new i,r=new i,a=new i,o,s,c,l;function u(i){if(o=s=c=!1,l=e.getScissorTest?.()??!1,!e.isWebGLRenderer){l&&e.setScissorTest(!1);return}let u=e.getPixelRatio();e.getViewport(t),e.getCurrentViewport(a),o=!a.equals(i?.viewport??r.copy(t).multiplyScalar(u).floor()),e.getScissor(n),r.copy(n).multiplyScalar(u);let d=i?.scissor??a.copy(r).floor();if(!r.round().equals(d)){let t=e.getContext();s=!r.fromArray(t.getParameter(t.SCISSOR_BOX)).equals(d)}if(i&&l!==i.scissorTest){let t=e.getContext();c=t.isEnabled(t.SCISSOR_TEST)===l}}function d(){o&&e.setViewport(t),s&&e.setScissor(n),(c||!e.isWebGLRenderer&&l)&&e.setScissorTest(l)}return function(t){let n=e.getRenderTarget(),r=e.getActiveCubeFace(),i=e.getActiveMipmapLevel(),a=e.xr.enabled,o=e.getMRT?.();u(n),e.xr.enabled=!1;try{return o&&e.setMRT(null),t()}finally{e.xr.enabled=a,o&&e.setMRT(o),e.setRenderTarget(n,r,i),d()}}}async function vr(e,t,s,l,d,p=null,h=null,g=[],_=``,v=0,y=!1){let x=p?.makePass??hr,S=()=>(p?.target??gr)({type:c,depthBuffer:!1,stencilBuffer:!1}),C=ft(d),w=rn(d),T=new b,E=new b().fromArray(Dt);p||te(s,C.volume.value);let D={broadBeam:{value:new b},baseBeam:{value:new b},crestBeam:{value:new b},airColumn:{value:new a},returnDepth:{value:new n},bankScreen:{value:new i},aerosolReturn:{value:new n},midPaths:{value:new a},icePaths:{value:new a},cloudBeam:{value:new b},middleBeam:{value:new b},iceBeam:{value:new b},skyDiffuse:{value:new b},groundAlbedo:{value:d.groundAlbedo},fairDay:{value:0},aureole:{value:310},sheetDepth:{value:0},clearLoss:{value:new n},airGain:{value:1},airNight:{value:0},rainfall:{value:0},snowfall:{value:0},rainFront:{value:0},airSpeed:{value:1},solarDir:l.sunDir,moonDir:{value:new n(.45,.65,-.5).normalize()},lightMix:{value:new u(1,0)},...l,weatherFieldMap:{value:C.coverage},cloudNoise:C.volume,daylightAir:C.daylight,origin:{value:new n},skyAxis:{value:new n},heightASL:{value:0},updraft:{value:new n},cameraBasis:{value:new m},aspect:{value:1},tanFov:{value:1},steps:{value:0},sampleBudget:{value:1},lightSteps:{value:0},mode:{value:0},jitter:{value:0},pixelSize:{value:new u},offset:{value:new u}},O=lt(D,g,s);g.length&&await O.initialize();let k=rr(D,{makePass:x,target:p?.target??gr});Object.assign(D,k.uniforms);let A=S(),j=new f,M=new r(-1,1,1,-1,0,1),N=er(j,x,D,(e,t,n,r,i)=>!e&&!h&&!t&&!r&&!i?$n:Yn({atmosphere:!!h,layered:e,forms:t,raised:i,network:_,attenuated:n,calm:r,terrain:!!l.terrain}),(h?`traceAir`:`trace`)+(_?`Neural`:``));if(p){let e=g.length,t=e>0,n=[{pass:`resolve`,source:ir},{pass:`display`,source:An},k.describe(!1,e,!1,!1,t),N.describe(!1,e,g.some(e=>e.sunLoss>0),y,t)];h&&n.push({pass:`air`,source:pe}),await p.prepare(n),await re()}let P=h&&await de(h,{makePass:x,target:p?.target??gr,uniforms:D,vertex:`
 varying vec2 uvSky;
 void main(){
   uvSky=uv;
   gl_Position=vec4(position.xy,0.,1.);
-}`});P&&Object.assign(D,P.uniforms);let F=Gn(v),ee=new f,I=x({...F.resolve,pixelSize:D.pixelSize,offset:D.offset,cloud:D.cloud},Wn,An,`resolve`);ee.add(I);let L=S(),R=S();F.resolve.presentFrame.value=A.texture;let z=En(),B={skyTexture:{value:A.texture},toSky:z.projection,waterHorizon:D.horizonColor},V=()=>O.count>0||D.layerScale.value>1||D.greenCast.value>0,H={value:0};p&&await re();let U=x({skyDither:H,...B,toSky:z.screen,skyToWorld:z.skyToWorld,correctView:z.correctView,aspect:D.aspect,tanFov:D.tanFov,horizonColor:D.horizonColor,night:D.night,haze:D.haze,mode:D.mode,layerScale:D.layerScale,skyAxis:D.skyAxis},kn,Dn,`display`),ne=U.onBeforeRender;U.onBeforeRender=function(){let e=s.getRenderTarget(),t=p?(!e||e.isPostProcessingRenderTarget)&&!s.getOutputRenderTarget?.():!e;H.value=t&&V()?p?2:1:0,ne.apply(this,arguments)},U.name=`AllWeatherJS · Sky`,U.renderOrder=1e3,U.material.depthTest=!0,U.material.fog=!1,U.raycast=()=>{},e.add(U);let W=rr(s),G=!1,K=!1,q=!1,J=()=>{G=!1,F.invalidate(),k.invalidate(),P?.invalidate()},ie=p?null:s.domElement;return ie?.addEventListener(`webglcontextrestored`,J),{uniforms:D,sky:U,shadow:k,reflection:B,air:P,setCloudForms(e){O.replace(e),J()},async prepareCloudForms(e,t,n){return!await O.prepare(e,t,n)||K?!1:(J(),!0)},async compile({layered:e=!1,forms:t=0,storms:n=!1,raised:r=!1}={}){if(!Number.isInteger(t)||t<0||t>4)throw RangeError(`Expected 0 to 4 cloud forms`);if(p&&(await p.prepare([k.describe(!!e,t,!1,!1,r||t>0),N.describe(!!e,t,!1,y&&!n,r||t>0)]),K))throw Error(`Sky already disposed`);await N.compile(!!e,t,!1,y&&!n,e=>{let t;return W(()=>{s.setRenderTarget(A),t=s.compileAsync(e,M)}),t},r||t>0)},async exportHDR({width:e=2048}={}){if(e!==2048&&e!==4096)throw RangeError(`Expected an HDR width of 2048 or 4096`);if(!G)throw Error(`Call sky.update before exporting`);if(q)throw Error(`Sky export already in progress`);if(e>(p?.maxTextureSize??s.capabilities.maxTextureSize))throw RangeError(`HDR width exceeds the device texture limit`);q=!0;try{return O.finish()&&(F.invalidate(),k.invalidate()),await $n(s,D,{width:e,forms:O.count,raised:V(),atmosphere:!!P,settings:er.high,offscreen:W,network:_,makePass:x,target:p?.target??nr,disposed:()=>K})}finally{q=!1}},invalidateHistory(e=!1){J(),e&&(k.release(),P?.release(),L.dispose(),R.dispose())},setCamera(e){t!==e&&(t=e,J())},render(e=`medium`,n){G=!1;let r=er[e]??er.medium,i=p?.maxTextureSize??s.capabilities.maxTextureSize;t.updateWorldMatrix(!0,!1),D.origin.value.setFromMatrixPosition(t.matrixWorld),D.skyAxis.value.set(0,1,0),D.heightASL.value=D.origin.value.y;let a=O.sync(D.flow.value);a&&k.invalidate();let c=D.aloft.value.w>0||D.midCover.value>0,l=w(D.solarDir.value.y,D.layerScale.value,D.heightASL.value,c,D.sheetHeights.value,D.cloud.value,Math.max(D.rainFront.value,D.rainfall.value,D.snowfall.value,D.stormTiming.value.y),n);D.fairDay.value=l.fairDay,D.aureole.value=l.aureole,D.airColumn.value.fromArray(l.column),D.returnDepth.value.fromArray(l.returnDepth),D.aerosolReturn.value.fromArray(l.aerosol),D.bankScreen.value.fromArray(l.screen),D.airGain.value=l.gain,D.airNight.value=D.night.value*l.nightGain,D.airSun.value.multiplyScalar(l.disc),D.cloudBeam.value.fromArray(l.beam),D.broadBeam.value.fromArray(l.broad),D.baseBeam.value.fromArray(l.base),D.crestBeam.value.fromArray(l.crest),D.midPaths.value.fromArray(l.midPaths),D.icePaths.value.fromArray(l.icePaths),D.middleBeam.value.fromArray(l.middle),D.iceBeam.value.fromArray(l.ice),D.skyDiffuse.value.fromArray(l.diffuse),D.clearLoss.value.fromArray(l.eyeLoss),D.sheetDepth.value=l.sheetDepth;let u=Math.max(o.smoothstep(D.cloud.value,.5,.9),D.haze.value,D.snowfall.value,D.rainfall.value);T.copy(E).multiplyScalar(D.airNight.value),T.r+=l.horizon[0],T.g+=l.horizon[1],T.b+=l.horizon[2],D.horizonColor.value.lerp(T,1-u);let d=z.aim(t,D,O.count===0),f=D.aspect.value,m=Math.abs(t.aspect-f)<1e-10?t.aspect:f,h=Math.max(1,Math.floor(Math.min(r.height*Math.min(1,Math.sqrt(2.4/m)),i/m))),g=Math.min(i,Math.max(1,Math.round(h*m))),_=D.airTravel.value;D.updraft.value.set(76*Math.sin(_*.013),48*Math.sin(_*.017),-59*Math.sin(_*.021));let v=h*65536+g,b=F.prepare(d,D,g,h,v,a);if(b===`hold`){G=!0;return}A.setSize(g,h),L.setSize(g,h),R.setSize(g,h),A.viewport.set(0,0,...F.stats.traced);let x=V();F.resolve.raised.value=+!!x;let{index:S,count:C}=F.strip,I=b===`settle`&&C>1;if(A.scissorTest=I,I){let e=Math.floor(h*S/C);A.scissor.set(0,e,g,Math.floor(h*(S+1)/C)-e)}else A.scissor.set(0,0,g,h);D.steps.value=b===`motion`||b===`first`&&F.stats.traced[1]<h?r.steps:Math.round(r.steps*1.5),D.sampleBudget.value=r.steps,D.lightSteps.value=r.lights,F.resolve.previousFrame.value=b===`first`?null:L.texture;try{if(W(()=>{k.draw(s,e,O.count,x),P?.draw(s,t),N.select(D.strata.value.w>0,O.count,O.attenuated,y&&Rn(D),x),s.setRenderTarget(A);let n=s.autoClear,r=I&&!s.isWebGLRenderer;s.autoClear=n&&!I;let i=r&&s.getScissorTest();r&&s.setScissorTest(!0);try{s.render(j,M)}finally{s.autoClear=n,r&&s.setScissorTest(i)}I&&S+1<C||(s.setRenderTarget(R),s.render(ee,M))}),I&&S+1<C){G=!0;return}[L,R]=[R,L],B.skyTexture.value=L.texture,F.save(d,D,v),G=!0}catch(e){throw J(),e}},stats:()=>({cloudTarget:[A.width,A.height],primarySteps:D.steps.value,lightSamples:D.lightSteps.value,layers:D.strata.value.w?3:2,integration:D.strata.value.w?`world-space cloud bank, altocumulus and cirrus`:`world-space volumetric cumulus and high cirrus`,noiseResolution:C.volume.value?.image.width,cloudForms:O.count,shadow:k.stats(),history:F.stats,formLighting:{mode:_?`neural`:`analytic`,pending:O.pending,writes:O.writes}}),dispose(){K=!0,ie?.removeEventListener(`webglcontextrestored`,J),U.removeFromParent(),t=null,N.dispose(),O.dispose();for(let e of[I,U])e.geometry.dispose(),e.material.dispose();A.dispose(),L.dispose(),R.dispose(),k.dispose(),P?.dispose(),C.dispose()}}}var ar=()=>({value:new n}),or=()=>({value:new b}),$=()=>({value:0}),sr=e=>e?.isPerspectiveCamera&&!e.isArrayCamera;function cr(e){if(![`low`,`medium`,`high`].includes(e))throw RangeError(`Unknown sky quality: `+e)}function lr(){return{cloud:$(),clock:$(),sunset:$(),night:$(),haze:$(),charge:$(),bow:$(),airTravel:$(),groundWind:{value:new u},discharge:{value:new i(0,0,0,0)},flashScale:{value:1},layerScale:{value:1},airRadius:$(),baseHeight:$(),layerDepth:$(),topHeight:$(),strata:{value:new i(0,0,0,0)},aloft:{value:new i(1,0,0,0)},midCover:$(),greenCast:$(),sheetHeights:{value:new u(M(1),P(1))},drySlot:{value:new i(0,0,0,0)},showerCell:{value:new i(0,0,0,0)},vortexDisc:{value:new i(0,0,0,0)},vortexTurn:{value:new i(0,0,0,0)},stormAxis:{value:new i(0,0,0,0)},stormTiming:{value:new i(0,0,0,0)},horizonColor:or(),airSun:or(),solarDir:ar(),sunDir:ar(),flow:ar(),flashPoint:ar()}}function ur(e,t,n,r){t?e.set(t.x-n,t.z-r,t.across,t.along):e.set(0,0,0,0)}function dr(e,t,n,r){if(n){let r=n.verticalScale??1;e.layerScale.value=r,e.sheetHeights.value.set(n.middleHeight??M(r),n.cirrusHeight??P(r)),e.airRadius.value=Math.min(Z.radius*1e3,gt*r**3),e.baseHeight.value=307*r,e.layerDepth.value=478*r,e.topHeight.value=785*r,e.strata.value.set(n.development,n.streets,n.shelf,320/n.spacing);let i=Math.min(1,t.clouds/.15);e.aloft.value.set(n.axisX,n.axisZ,n.cirrus*i,n.ripples*i),e.midCover.value=n.stratus*i,e.greenCast.value=(n.green??0)*i;let a=t.flow.x-n.originX,o=t.flow.z-n.originZ;ur(e.drySlot.value,n.opening,a,o),ur(e.showerCell.value,n.shower,a,o)}else e.strata.value.w&&(e.layerScale.value=1,e.sheetHeights.value.set(M(1),P(1)),e.strata.value.set(0,0,0,0),e.aloft.value.set(1,0,0,0),e.midCover.value=e.greenCast.value=0,e.drySlot.value.set(0,0,0,0),e.showerCell.value.set(0,0,0,0));e.sunDir.value.copy(t.night>.7?t.moon:t.sun),e.solarDir.value.copy(t.sun),e.moonDir.value.copy(t.moon),e.lightMix.value.set(t.daylight,t.moonlight),e.horizonColor.value.copy(t.horizon),r.turbidity===se.turbidity?e.airSun.value.copy(t.tint):ae(e.airSun.value,t.sun.y,r),e.clock.value=t.time,e.night.value=t.night,e.sunset.value=t.sunset,e.haze.value=t.fog,e.cloud.value=t.clouds,e.rainFront.value=t.front,e.rainfall.value=t.rain,e.snowfall.value=t.snow,e.airSpeed.value=t.speed*.2,e.airTravel.value=t.airTravel,e.flow.value.copy(t.flow),e.groundWind.value.set(t.windX,t.windZ),j(t.passage,e.stormAxis.value,e.stormTiming.value);let i=t.vortex;e.vortexDisc.value.set(i?.x??0,i?.z??0,i?.radius??0,i?.weight??0),e.vortexTurn.value.set(i?.time??0,i?.rate??0,0,0),e.charge.value=t.charge,e.bow.value=(t.rainbow??0)*(t.sunlight??0);let a=t.strike,o=a?.source??t.flash;e.flashScale.value=o.spread??1,e.flashPoint.value.set(a?.cloudX??o.x,o.y,a?.cloudZ??o.z),e.discharge.value.set(a?.returnStroke??0,a?.impact??0,a?.afterglow??0,a?.age??0)}async function fr({scene:e,renderer:t,camera:n,quality:r=`medium`,fields:i,atmosphere:a=!1,turbidity:o=a?.turbidity??i?.turbidity,groundAlbedo:s=a?.groundAlbedo??i?.groundAlbedo,cloudForms:c=[],cloudFormLighting:l=`analytic`,settle:u=0,staged:d=!1}={}){if(!e?.isScene||!sr(n)||!(t?.isWebGLRenderer||t?.isWebGPURenderer))throw TypeError(`Expected a Scene, PerspectiveCamera and a Three.js renderer`);cr(r);let f=oe({turbidity:o,groundAlbedo:s});if(a&&a!==!0){be(a);let e=oe(a);if(a.turbidity===void 0||a.groundAlbedo===void 0)a=!0;else if(e.turbidity!==f.turbidity||e.groundAlbedo!==f.groundAlbedo)throw RangeError(`Atmosphere tables must match sky turbidity and groundAlbedo`)}if(!Number.isInteger(u)||u<0||u>64)throw RangeError(`Expected settle from 0 to 64 frames`);let p=rt(c);if(l!==`analytic`&&l!==`neural`)throw RangeError(`Expected analytic or neural cloud form lighting`);let m=null;if(t.isWebGPURenderer){if(await t.init(),!t.backend.isWebGPUBackend)throw Error(`Use WebGLRenderer when native WebGPU is unavailable`);let{createSkyBackend:e}=await me(async()=>{let{createSkyBackend:e}=await import(`./gpu-Dgc6ONQ9.js`);return{createSkyBackend:e}},__vite__mapDeps([0,1,2,3,4,5,6]),import.meta.url);m=await e(t)}else if(!t.extensions.has(`EXT_color_buffer_float`))throw Error(`The sky needs renderable half-float textures`);i=i==null?await Ee(f):await De(i,f);let h=a===!0?await Se(f):a||null,g=l===`neural`?(await me(async()=>{let{formNetwork:e}=await import(`./form-network-DZfVe-Oe.js`);return{formNetwork:e}},[],import.meta.url)).formNetwork:``,_=await ir(e,n,t,lr(),i,m,h,p,g,u,d===!0),v,y=null,b;return{sky:_.sky,shadowUniforms:_.shadow.uniforms,reflection:_.reflection,airUniforms:_.air?.host??null,invalidateHistory(e){_?.invalidateHistory(e?.releaseTargets===!0)},stats(){return _?_.stats():v},async exportHDR(e){if(!_)throw Error(`Sky already disposed`);return _.exportHDR(e)},setCloudForms(e){if(!_)throw Error(`Sky already disposed`);_.setCloudForms(e)},async prepareCloudForms(e,t,n){if(!_)throw Error(`Sky already disposed`);return _.prepareCloudForms(e,t,n)},async compile(e){if(!_)throw Error(`Sky already disposed`);return _.compile(e)},setCamera(e){if(!_)throw Error(`Sky already disposed`);if(!sr(e))throw TypeError(`Expected a PerspectiveCamera`);_.setCamera(e)},update(e,t=r){if(!_)throw Error(`Sky already disposed`);cr(t);let n=e.passage?null:e.cloudscape??null,i=e.ambientCover;(n!==y||b!==i)&&(_.invalidateHistory(),y=n,b=i);try{dr(_.uniforms,e,n,f)}catch(e){throw _.invalidateHistory(),e}_.render(t,i)},dispose(){if(!_)return;v=_.stats();let e=_;_=null,e.dispose()}}}export{Se as a,ye as i,Qe as n,Ee as o,Ze as r,he as s,fr as t};
+}`});P&&Object.assign(D,P.uniforms);let F=ar(v),I=new f,L=x({...F.resolve,pixelSize:D.pixelSize,offset:D.offset,cloud:D.cloud},ir,jn,`resolve`);I.add(L);let R=S(),z=S();F.resolve.presentFrame.value=A.texture;let B=Dn(),ee={skyTexture:{value:A.texture},toSky:B.projection,waterHorizon:D.horizonColor},V=()=>O.count>0||D.layerScale.value>1||D.greenCast.value>0,H={value:0};p&&await re();let U=x({skyDither:H,...ee,toSky:B.screen,skyToWorld:B.skyToWorld,correctView:B.correctView,aspect:D.aspect,tanFov:D.tanFov,horizonColor:D.horizonColor,night:D.night,haze:D.haze,mode:D.mode,layerScale:D.layerScale,skyAxis:D.skyAxis},An,On,`display`),ne=U.onBeforeRender;U.onBeforeRender=function(){let e=s.getRenderTarget(),t=p?(!e||e.isPostProcessingRenderTarget)&&!s.getOutputRenderTarget?.():!e;H.value=t&&V()?p?2:1:0,ne.apply(this,arguments)},U.name=`AllWeatherJS · Sky`,U.renderOrder=1e3,U.material.depthTest=!0,U.material.fog=!1,U.raycast=()=>{},e.add(U);let W=_r(s),G=!1,K=!1,q=!1,J=()=>{G=!1,F.invalidate(),k.invalidate(),P?.invalidate()},ie=p?null:s.domElement;return ie?.addEventListener(`webglcontextrestored`,J),{uniforms:D,sky:U,shadow:k,reflection:ee,air:P,setCloudForms(e){O.replace(e),J()},async prepareCloudForms(e,t,n){return!await O.prepare(e,t,n)||K?!1:(J(),!0)},async compile({layered:e=!1,forms:t=0,storms:n=!1,raised:r=!1}={}){if(!Number.isInteger(t)||t<0||t>4)throw RangeError(`Expected 0 to 4 cloud forms`);if(p&&(await p.prepare([k.describe(!!e,t,!1,!1,r||t>0),N.describe(!!e,t,!1,y&&!n,r||t>0)]),K))throw Error(`Sky already disposed`);await N.compile(!!e,t,!1,y&&!n,e=>{let t;return W(()=>{s.setRenderTarget(A),t=s.compileAsync(e,M)}),t},r||t>0)},async exportHDR({width:e=2048}={}){if(e!==2048&&e!==4096)throw RangeError(`Expected an HDR width of 2048 or 4096`);if(!G)throw Error(`Call sky.update before exporting`);if(q)throw Error(`Sky export already in progress`);if(e>(p?.maxTextureSize??s.capabilities.maxTextureSize))throw RangeError(`HDR width exceeds the device texture limit`);q=!0;try{return O.finish()&&(F.invalidate(),k.invalidate()),await pr(s,D,{width:e,forms:O.count,raised:V(),atmosphere:!!P,settings:mr.high,offscreen:W,network:_,makePass:x,target:p?.target??gr,disposed:()=>K})}finally{q=!1}},invalidateHistory(e=!1){J(),e&&(k.release(),P?.release(),R.dispose(),z.dispose())},setCamera(e){t!==e&&(t=e,J())},render(e=`medium`,n){G=!1;let r=mr[e]??mr.medium,i=p?.maxTextureSize??s.capabilities.maxTextureSize;t.updateWorldMatrix(!0,!1),D.origin.value.setFromMatrixPosition(t.matrixWorld),D.skyAxis.value.set(0,1,0),D.heightASL.value=D.origin.value.y;let a=O.sync(D.flow.value);a&&k.invalidate();let c=D.aloft.value.w>0||D.midCover.value>0,l=w(D.solarDir.value.y,D.layerScale.value,D.heightASL.value,c,D.sheetHeights.value,D.cloud.value,Math.max(D.rainFront.value,D.rainfall.value,D.snowfall.value,D.stormTiming.value.y),n);D.fairDay.value=l.fairDay,D.aureole.value=l.aureole,D.airColumn.value.fromArray(l.column),D.returnDepth.value.fromArray(l.returnDepth),D.aerosolReturn.value.fromArray(l.aerosol),D.bankScreen.value.fromArray(l.screen),D.airGain.value=l.gain,D.airNight.value=D.night.value*l.nightGain,D.airSun.value.multiplyScalar(l.disc),D.cloudBeam.value.fromArray(l.beam),D.broadBeam.value.fromArray(l.broad),D.baseBeam.value.fromArray(l.base),D.crestBeam.value.fromArray(l.crest),D.midPaths.value.fromArray(l.midPaths),D.icePaths.value.fromArray(l.icePaths),D.middleBeam.value.fromArray(l.middle),D.iceBeam.value.fromArray(l.ice),D.skyDiffuse.value.fromArray(l.diffuse),D.clearLoss.value.fromArray(l.eyeLoss),D.sheetDepth.value=l.sheetDepth;let u=Math.max(o.smoothstep(D.cloud.value,.5,.9),D.haze.value,D.snowfall.value,D.rainfall.value);T.copy(E).multiplyScalar(D.airNight.value),T.r+=l.horizon[0],T.g+=l.horizon[1],T.b+=l.horizon[2],D.horizonColor.value.lerp(T,1-u);let d=B.aim(t,D,O.count===0),f=D.aspect.value,m=Math.abs(t.aspect-f)<1e-10?t.aspect:f,h=Math.max(1,Math.floor(Math.min(r.height*Math.min(1,Math.sqrt(2.4/m)),i/m))),g=Math.min(i,Math.max(1,Math.round(h*m))),_=D.airTravel.value;D.updraft.value.set(76*Math.sin(_*.013),48*Math.sin(_*.017),-59*Math.sin(_*.021));let v=h*65536+g,b=F.prepare(d,D,g,h,v,a);if(b===`hold`){G=!0;return}A.setSize(g,h),R.setSize(g,h),z.setSize(g,h),A.viewport.set(0,0,...F.stats.traced);let x=V();F.resolve.raised.value=+!!x;let{index:S,count:C}=F.strip,L=b===`settle`&&C>1;if(A.scissorTest=L,L){let e=Math.floor(h*S/C);A.scissor.set(0,e,g,Math.floor(h*(S+1)/C)-e)}else A.scissor.set(0,0,g,h);D.steps.value=b===`motion`||b===`first`&&F.stats.traced[1]<h?r.steps:Math.round(r.steps*1.5),D.sampleBudget.value=r.steps,D.lightSteps.value=r.lights,F.resolve.previousFrame.value=b===`first`?null:R.texture;try{if(W(()=>{k.draw(s,e,O.count,x),P?.draw(s,t),N.select(D.strata.value.w>0,O.count,O.attenuated,y&&Qn(D),x),s.setRenderTarget(A);let n=s.autoClear,r=L&&!s.isWebGLRenderer;s.autoClear=n&&!L;let i=r&&s.getScissorTest();r&&s.setScissorTest(!0);try{s.render(j,M)}finally{s.autoClear=n,r&&s.setScissorTest(i)}L&&S+1<C||(s.setRenderTarget(z),s.render(I,M))}),L&&S+1<C){G=!0;return}[R,z]=[z,R],ee.skyTexture.value=R.texture,F.save(d,D,v),G=!0}catch(e){throw J(),e}},stats:()=>({cloudTarget:[A.width,A.height],primarySteps:D.steps.value,lightSamples:D.lightSteps.value,layers:D.strata.value.w?3:2,integration:D.strata.value.w?`world-space cloud bank, altocumulus and cirrus`:`world-space volumetric cumulus and high cirrus`,noiseResolution:C.volume.value?.image.width,cloudForms:O.count,shadow:k.stats(),history:F.stats,formLighting:{mode:_?`neural`:`analytic`,pending:O.pending,writes:O.writes}}),dispose(){K=!0,ie?.removeEventListener(`webglcontextrestored`,J),U.removeFromParent(),t=null,N.dispose(),O.dispose();for(let e of[L,U])e.geometry.dispose(),e.material.dispose();A.dispose(),R.dispose(),z.dispose(),k.dispose(),P?.dispose(),C.dispose()}}}var yr=()=>({value:new n}),br=()=>({value:new b}),$=()=>({value:0}),xr=e=>e?.isPerspectiveCamera&&!e.isArrayCamera;function Sr(e){if(![`low`,`medium`,`high`].includes(e))throw RangeError(`Unknown sky quality: `+e)}function Cr(){return{cloud:$(),clock:$(),sunset:$(),night:$(),haze:$(),charge:$(),bow:$(),airTravel:$(),groundWind:{value:new u},discharge:{value:new i(0,0,0,0)},flashScale:{value:1},layerScale:{value:1},airRadius:$(),baseHeight:$(),layerDepth:$(),topHeight:$(),strata:{value:new i(0,0,0,0)},aloft:{value:new i(1,0,0,0)},midCover:$(),greenCast:$(),sheetHeights:{value:new u(M(1),P(1))},drySlot:{value:new i(0,0,0,0)},showerCell:{value:new i(0,0,0,0)},vortexDisc:{value:new i(0,0,0,0)},vortexTurn:{value:new i(0,0,0,0)},stormAxis:{value:new i(0,0,0,0)},stormTiming:{value:new i(0,0,0,0)},horizonColor:br(),airSun:br(),solarDir:yr(),sunDir:yr(),flow:yr(),flashPoint:yr()}}function wr(e,t,n,r){t?e.set(t.x-n,t.z-r,t.across,t.along):e.set(0,0,0,0)}function Tr(e,t,n,r){if(n){let r=n.verticalScale??1;e.layerScale.value=r,e.sheetHeights.value.set(n.middleHeight??M(r),n.cirrusHeight??P(r)),e.airRadius.value=Math.min(Z.radius*1e3,gt*r**3),e.baseHeight.value=307*r,e.layerDepth.value=478*r,e.topHeight.value=785*r,e.strata.value.set(n.development,n.streets,n.shelf,320/n.spacing);let i=Math.min(1,t.clouds/.15);e.aloft.value.set(n.axisX,n.axisZ,n.cirrus*i,n.ripples*i),e.midCover.value=n.stratus*i,e.greenCast.value=(n.green??0)*i;let a=t.flow.x-n.originX,o=t.flow.z-n.originZ;wr(e.drySlot.value,n.opening,a,o),wr(e.showerCell.value,n.shower,a,o)}else e.strata.value.w&&(e.layerScale.value=1,e.sheetHeights.value.set(M(1),P(1)),e.strata.value.set(0,0,0,0),e.aloft.value.set(1,0,0,0),e.midCover.value=e.greenCast.value=0,e.drySlot.value.set(0,0,0,0),e.showerCell.value.set(0,0,0,0));e.sunDir.value.copy(t.night>.7?t.moon:t.sun),e.solarDir.value.copy(t.sun),e.moonDir.value.copy(t.moon),e.lightMix.value.set(t.daylight,t.moonlight),e.horizonColor.value.copy(t.horizon),r.turbidity===se.turbidity?e.airSun.value.copy(t.tint):ae(e.airSun.value,t.sun.y,r),e.clock.value=t.time,e.night.value=t.night,e.sunset.value=t.sunset,e.haze.value=t.fog,e.cloud.value=t.clouds,e.rainFront.value=t.front,e.rainfall.value=t.rain,e.snowfall.value=t.snow,e.airSpeed.value=t.speed*.2,e.airTravel.value=t.airTravel,e.flow.value.copy(t.flow),e.groundWind.value.set(t.windX,t.windZ),j(t.passage,e.stormAxis.value,e.stormTiming.value);let i=t.vortex;e.vortexDisc.value.set(i?.x??0,i?.z??0,i?.radius??0,i?.weight??0),e.vortexTurn.value.set(i?.time??0,i?.rate??0,0,0),e.charge.value=t.charge,e.bow.value=(t.rainbow??0)*(t.sunlight??0);let a=t.strike,o=a?.source??t.flash;e.flashScale.value=o.spread??1,e.flashPoint.value.set(a?.cloudX??o.x,o.y,a?.cloudZ??o.z),e.discharge.value.set(a?.returnStroke??0,a?.impact??0,a?.afterglow??0,a?.age??0)}async function Er({scene:e,renderer:t,camera:n,quality:r=`medium`,fields:i,atmosphere:a=!1,turbidity:o=a?.turbidity??i?.turbidity,groundAlbedo:s=a?.groundAlbedo??i?.groundAlbedo,cloudForms:c=[],cloudFormLighting:l=`analytic`,settle:u=0,staged:d=!1,[Nn]:f}={}){if(!e?.isScene||!xr(n)||!(t?.isWebGLRenderer||t?.isWebGPURenderer))throw TypeError(`Expected a Scene, PerspectiveCamera and a Three.js renderer`);Sr(r);let p=oe({turbidity:o,groundAlbedo:s});if(a&&a!==!0){be(a);let e=oe(a);if(a.turbidity===void 0||a.groundAlbedo===void 0)a=!0;else if(e.turbidity!==p.turbidity||e.groundAlbedo!==p.groundAlbedo)throw RangeError(`Atmosphere tables must match sky turbidity and groundAlbedo`)}if(!Number.isInteger(u)||u<0||u>64)throw RangeError(`Expected settle from 0 to 64 frames`);let m=rt(c);if(l!==`analytic`&&l!==`neural`)throw RangeError(`Expected analytic or neural cloud form lighting`);let h=null;if(t.isWebGPURenderer){if(await t.init(),!t.backend.isWebGPUBackend)throw Error(`Use WebGLRenderer when native WebGPU is unavailable`);let{createSkyBackend:e}=await me(async()=>{let{createSkyBackend:e}=await import(`./gpu-Dgc6ONQ9.js`);return{createSkyBackend:e}},__vite__mapDeps([0,1,2,3,4,5,6]),import.meta.url);h=await e(t)}else if(!t.extensions.has(`EXT_color_buffer_float`))throw Error(`The sky needs renderable half-float textures`);i=i==null?await Ee(p):await De(i,p);let g=a===!0?await Se(p):a||null,_=l===`neural`?(await me(async()=>{let{formNetwork:e}=await import(`./form-network-DZfVe-Oe.js`);return{formNetwork:e}},[],import.meta.url)).formNetwork:``,v=Cr();f&&(v.terrain={value:f});let y=await vr(e,n,t,v,i,h,g,m,_,u,d===!0),b,x=null,S;return{sky:y.sky,shadowUniforms:y.shadow.uniforms,reflection:y.reflection,airUniforms:y.air?.host??null,invalidateHistory(e){y?.invalidateHistory(e?.releaseTargets===!0)},stats(){return y?y.stats():b},async exportHDR(e){if(!y)throw Error(`Sky already disposed`);return y.exportHDR(e)},setCloudForms(e){if(!y)throw Error(`Sky already disposed`);y.setCloudForms(e)},async prepareCloudForms(e,t,n){if(!y)throw Error(`Sky already disposed`);return y.prepareCloudForms(e,t,n)},async compile(e){if(!y)throw Error(`Sky already disposed`);return y.compile(e)},setCamera(e){if(!y)throw Error(`Sky already disposed`);if(!xr(e))throw TypeError(`Expected a PerspectiveCamera`);y.setCamera(e)},update(e,t=r){if(!y)throw Error(`Sky already disposed`);Sr(t);let n=e.passage?null:e.cloudscape??null,i=e.ambientCover;(n!==x||S!==i)&&(y.invalidateHistory(),x=n,S=i);try{Tr(y.uniforms,e,n,p)}catch(e){throw y.invalidateHistory(),e}y.render(t,i)},dispose(){if(!y)return;b=y.stats();let e=y;y=null,e.dispose()}}}export{Qe as a,Se as c,Un as i,Ee as l,Nn as n,Ze as o,Pn as r,ye as s,Er as t,he as u};
