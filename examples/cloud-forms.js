@@ -203,6 +203,11 @@ async function boot(){
     $('kmh').textContent=Math.round(state.speed*.36)*10+' km/h';
     if(document.activeElement!==$('speed'))$('speed').value=Math.round(state.share*100);
   }
+  function hint(text,time){
+    $('hint').textContent=text;
+    $('hint').hidden=false;
+    clearTimeout(hinted);hinted=setTimeout(()=>{$('hint').hidden=true},time);
+  }
   async function takeOff(){
     if(flown||!ready&&!status.textContent)return;
     const ticket=++revision;
@@ -211,10 +216,19 @@ async function boot(){
     navigation.clear();
     flying=ready=halted=false;moment=cruise=held=null;
     status.textContent='Preparing your flight…';
-    let done=false;
-    try{done=await study.select('world',light)}catch(error){fail(error)}
+    // A WebGL driver builds the large cloud shader on the first visit only.
+    const patience=backend==='webgl'&&setTimeout(()=>{
+      if(ticket===revision)status.textContent='Preparing your flight… The first take-off on WebGL 2 can take half a minute.';
+    },2500);
+    let done=false,reason='';
+    try{done=await study.select('world',light)}catch(error){reason=error.message;console.error(error)}
+    clearTimeout(patience);
     if(ticket!==revision)return;
-    if(!done){show(back.kind,back.moment).catch(fail);return}
+    if(!done){
+      await show(back.kind,back.moment).catch(fail);
+      hint('The flight could not start on this device.'+(reason?' '+reason:''),12000);
+      return;
+    }
     flown={back,light};
     document.body.classList.add('flying');
     for(const key of Object.keys(moments))pressed('at-'+key,key===light);
@@ -223,9 +237,7 @@ async function boot(){
     cockpit.start();
     status.textContent='';unveil();
     const touch=matchMedia('(pointer: coarse)').matches;
-    $('hint').textContent=touch?'One finger steers, a second one sets the speed':'Drag to steer · W and S for speed · Shift to go faster · Esc to leave';
-    $('hint').hidden=false;
-    clearTimeout(hinted);hinted=setTimeout(()=>{$('hint').hidden=true},7000);
+    hint(touch?'One finger steers, a second one sets the speed':'Drag to steer · W and S for speed · Shift to go faster · Esc to leave',7000);
   }
   async function land(){
     if(!flown)return;
@@ -354,15 +366,13 @@ async function boot(){
   await show(start,opening);
   lab.stats.readyMs=performance.now()-startTime;
   if(query.get('warm')!=='off')setTimeout(()=>study.warm().catch(()=>{}),900);
-  if(backend==='webgpu'){
-    $('pilot').hidden=false;
-    $('pilot').onclick=()=>takeOff();
-    $('land').onclick=()=>land();
-    $('hold').onclick=()=>halt();
-    $('speed').oninput=()=>lab.steer({pace:Number($('speed').value)/100});
-    $('speed').onchange=()=>$('speed').blur();
-    if(query.has('fly'))takeOff();
-  }
+  $('pilot').hidden=false;
+  $('pilot').onclick=()=>takeOff();
+  $('land').onclick=()=>land();
+  $('hold').onclick=()=>halt();
+  $('speed').oninput=()=>lab.steer({pace:Number($('speed').value)/100});
+  $('speed').onchange=()=>$('speed').blur();
+  if(query.has('fly'))takeOff();
   $('prev').onclick=()=>jump(-1);
   $('next').onclick=()=>jump(1);
   $('kind').onchange=event=>show(event.target.value).catch(fail);
