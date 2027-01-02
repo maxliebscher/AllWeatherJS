@@ -4,10 +4,25 @@
   "description": "A procedural sky, local weather, precipitation and spatial weather sound for Three.js.",
   "type": "module",
   "license": "MIT",
+  "homepage": "https://maxliebscher.github.io/AllWeatherJS/",
   "repository": {
     "type": "git",
     "url": "git+https://github.com/maxliebscher/AllWeatherJS.git"
   },
+  "bugs": {
+    "url": "https://github.com/maxliebscher/AllWeatherJS/issues"
+  },
+  "keywords": [
+    "three",
+    "threejs",
+    "webgpu",
+    "webgl2",
+    "sky",
+    "clouds",
+    "weather",
+    "rain",
+    "snow"
+  ],
   "sideEffects": false,
   "main": "./src/index.js",
   "types": "./src/index.d.ts",
@@ -57,5 +72,8 @@
     "three": "0.185.1",
     "typescript": "5.9.3",
     "vite": "8.2.2"
+  },
+  "publishConfig": {
+    "access": "public"
   }
 }
