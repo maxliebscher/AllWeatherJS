@@ -1,15 +1,20 @@
 import {PerspectiveCamera, Scene, Vector3, type WebGLRenderer} from 'three';
 import type {WebGPURenderer} from 'three/webgpu';
 import {
-  cloudFormKinds, createWeather, createWeatherSky, prepareCloudForm, prepareAtmosphere, prepareSky,
+  cloudFormKinds, createVortex, createWeather, createWeatherSky, prepareCloudForm, prepareAtmosphere, prepareSky,
   type CloudForm, type CloudFormVolume, type WeatherSky, type WeatherSkyOptions
 } from 'allweatherjs';
+import {createVortex as createWeatherVortex} from 'allweatherjs/weather';
 
 declare const gl: WebGLRenderer;
 declare const gpu: WebGPURenderer;
 const scene = new Scene();
 const camera = new PerspectiveCamera();
 const weather = createWeather({preset: 'fair', cloudscape: {cirrus: .22, development: .6, verticalScale: 3.45}});
+const vortex = createVortex({path: [{time: 0, x: 0, z: 0}, {time: 60, x: 400, z: -120}], seed: 7});
+const vortexState = vortex.at(30, {});
+const vortexWind = createWeatherVortex().wind(vortexState.x, 40, vortexState.z, 30, {});
+const vortexNumbers: number[] = [vortexState.wind, vortexState.tip, vortexWind.pressure];
 const volume: CloudFormVolume = await prepareCloudForm(cloudFormKinds[0], {
   worker: false,
   load: async url => (await fetch(url)).arrayBuffer()
