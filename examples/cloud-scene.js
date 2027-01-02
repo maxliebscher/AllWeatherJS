@@ -294,7 +294,7 @@ export async function createCloudStudy(renderer,quality='medium',cloudFormLighti
   const terrain=progress.track('shaping the valley',inSlices(valleyRows(),report));
   // The flight and the view over the valley draw the same three clouds.
   const early=!renderer.isWebGPURenderer&&opening&&['world','landscape'].includes(opening.kind)&&cloudFormLighting==='analytic'?
-    startTrace(renderer,{atmosphere:true,layered:true,forms:3,raised:true,calm:true,terrain:true}):null;
+    startTrace(renderer,{atmosphere:true,layered:true,forms:3,raised:true,calm:true,quick:!film,terrain:true}):null;
   if(early)progress.track('building the cloud shader',early.ready,true);
   const [fields,atmosphere]=await progress.track('mixing the sky',Promise.all([prepareSky(),prepareAtmosphere()]));
   await nextTask();
@@ -307,10 +307,20 @@ export async function createCloudStudy(renderer,quality='medium',cloudFormLighti
   // The clear sky, its layers and three forms make a much smaller shader
   // without rain and lightning. The driver starts on the opening view now,
   // while this thread still builds the valley and the light in the clouds.
-  const compile=(kind,bank)=>sky.compile({layered:kind==='front'||bank,storms:kind==='front',raised:true,
-    forms:kind==='front'?0:kind==='landscape'?3:1}).catch(()=>{}); // Drawing builds it as well.
+  // On WebGL the valley appears with a quick stand-in, and the full shader
+  // takes over on its own.
+  const quick=!renderer.isWebGPURenderer&&!film&&cloudFormLighting==='analytic';
+  async function compile(kind,bank){
+    const variant={layered:kind==='front'||bank,storms:kind==='front',raised:true,
+      forms:kind==='front'?0:kind==='landscape'?3:1};
+    try{
+      if(!quick||kind!=='landscape'||!bank)return await sky.compile(variant);
+      await sky.compile({...variant,quick});
+      sky.compile(variant).catch(()=>{});
+    }catch{} // Drawing builds it as well.
+  }
   const first=opening&&(opening.kind==='world'?
-    sky.compile({layered:true,raised:true,forms:renderer.isWebGPURenderer?4:3}).catch(()=>{}):compile(opening.kind,opening.bank));
+    sky.compile({layered:true,raised:true,forms:renderer.isWebGPURenderer?4:3,quick}).catch(()=>{}):compile(opening.kind,opening.bank));
   if(early)Promise.all([first,early.ready]).catch(()=>{}).then(()=>early.dispose());
   const layers=Object.create(weather.state,{cloudscape:{value:prepareCloudscape(
     {development:.63,streets:.43,cirrus:.28,ripples:.15},weather.state.flow)}});
@@ -331,7 +341,7 @@ export async function createCloudStudy(renderer,quality='medium',cloudFormLighti
   const angles=new T.Vector3();
   let kind,selection=0,anchorTerrain=true,landscape,growth=0,stormClock=0;
   // The free flight brings its own camera, places and light to this scene.
-  const freeFlight=createFlight({camera,sky,weather,ground,matte,flash,bolt,scene,renderer,native,loadForm,fieldScale,view,
+  const freeFlight=createFlight({camera,sky,weather,ground,matte,flash,bolt,scene,renderer,native,quick,loadForm,fieldScale,view,
     hide(){meadow.mesh.visible=false;bolt.group.visible=false}});
   function reset(){
     if(kind==='world')return freeFlight.restart();

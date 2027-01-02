@@ -782,3 +782,22 @@ test('a start names the open step and keeps the age of work that goes on',async(
   assert.ok(seen.at(-1).total===1&&seen.at(-1).age>=25,'the clock of the shader runs on');
   gate[0]();await shader;
 });
+
+test('a quick shader stands in until the full one is ready',async()=>{
+  const {createCloudPass}=await import('../src/clouds/march.js');
+  const added=[],gate=[];
+  const scene={add:pass=>added.push(pass.name)};
+  const make=(uniforms,source,vertex,name)=>Object.assign(new Scene(),{name,geometry:{dispose(){}},material:{dispose(){}}});
+  const trace=createCloudPass(scene,make,{},(...of)=>of.join(),'trace');
+  const compile=()=>new Promise(done=>gate.push(done));
+  const quick=trace.compile(true,3,false,true,compile,true,true);
+  gate[0]();await quick;
+  const full=trace.compile(true,3,false,true,compile,true);
+  trace.select(true,3,false,true,true);
+  assert.deepEqual(added,['traceLayersForms3CalmQuick']);
+  gate[1]();await full;
+  trace.select(true,3,false,true,true);
+  assert.equal(added.at(-1),'traceLayersForms3Calm');
+  const options={forms:3,layered:true,raised:true,atmosphere:true,terrain:true,calm:true};
+  assert.ok(makeCloudTrace({...options,quick:true}).length<makeCloudTrace(options).length-4000);
+});

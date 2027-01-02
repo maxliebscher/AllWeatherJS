@@ -219,7 +219,7 @@ const ordinaryMarch=(layered,panorama)=>/*glsl*/`if(span>0.){
 export function makeCloudTrace({
   volume,intersection=flatGround,shadow=shadowLookup,
   terrain=false,
-  curtain=rainVeil,column=soakedAir,beams=airShafts,atmosphere=false,layered=false,forms=0,raised=forms>0,panorama=false,network='',attenuated=false,calm=false
+  curtain=rainVeil,column=soakedAir,beams=airShafts,atmosphere=false,layered=false,forms=0,raised=forms>0,panorama=false,network='',attenuated=false,calm=false,quick=false
 }={}){
   const matte=terrain&&atmosphere&&forms>0&&!panorama;
   const lowHaze=atmosphere&&layered&&forms>0;
@@ -237,7 +237,7 @@ uniform float flashScale;
 uniform vec4 discharge;${attenuated?'\nuniform vec4 formSunLoss;':''}
 ${volume??volumeUniforms(layered,raised)}
 ${cloudShape(layered,raised)}
-${formField(forms,false,layered)}
+${formField(forms,false,layered,quick)}
 ${skyLight(atmosphere,layered)}
 ${forms?(network?formPhase+network:formOptics)+formColour(atmosphere,layered):cloudLobes}
 ${cloudLight(layered,raised,forms)}
@@ -427,7 +427,7 @@ vec4 trace(vec3 ray){
     // below a self-shadowed fold. Ease in over six degrees at the horizon.
     float groundView=.88*overBank*smoothstep(0.,.1045,-h);
     float bankDepth=0.,bankSun=1.,bankSky=1.;`:''}
-    ${forms?formSegments(forms,layered):`float start=bounds.x,width=span;
+    ${forms?formSegments(forms,layered,quick):`float start=bounds.x,width=span;
     int countHere=steps;
     // A linear progression of cell widths gives a quadratic distribution
     // near the lens. Their sum is exactly width, even on a jittered ray.
@@ -482,7 +482,7 @@ vec4 trace(vec3 ray){
           if(roof)ceiling=probes.y;
           ${forms?'else ceiling=bankDensity;':''}
           ${forms?`vec4 formSun=formLighting(p,distance*halfPixel,nearby,centreWater);
-          if(within>0.){
+          ${quick?'':`if(within>0.){
             // The same rooms let the sun in from its side.
             float open=within*(1.-smoothstep(420.,1250.,distance));
             vec3 to=p+flow+sunDir*24.;
@@ -497,7 +497,7 @@ vec4 trace(vec3 ray){
             float glow=.5+.55*pow(towards,3.)+.7*pow(towards,14.);
             float lit=(1.-shade)*(1.-shade)*(.3+.7*towards*towards);
             roomLight=mix(1.,mix(glow,.4+1.6*lit,open),within);
-          }
+          }`}
           ${layered?`if(inBank){
             // Separate self-shadow from the penumbra cast by a placement.
             bankDepth=lightDepth+(1.-overBank)*formSun.r;
@@ -704,18 +704,22 @@ export const traceClouds=makeCloudTrace();
 
 // Keep the two expensive density functions out of each other's shader.
 // Each variant is built on its first use and retains its own bindings.
+// A Direct3D driver needs many seconds for a shader with placed clouds. A
+// quick variant is ready sooner. It stands in until the full one is compiled,
+// and only for a host that asked for it with compile({quick:true}).
+const standIn=128;
 export function createCloudPass(scene,makePass,uniforms,source,name){
-  const variants=[],compiled=[];
+  const variants=[],compiled=[],finished=[];
   let current;
-  const indexOf=(layered,forms,attenuated,calm,raised)=>forms*16+(raised?8:0)+(calm?4:0)+(layered?2:0)+(attenuated?1:0);
-  function describe(layered,forms,attenuated,calm,raised){
-    const pass=name+(layered?'Layers':'')+(forms?'Forms'+forms:raised?'Raised':'')+(attenuated?'Attenuated':'')+(calm?'Calm':'');
-    return {pass,source:source(layered,forms,attenuated,calm,raised)};
+  const indexOf=(layered,forms,attenuated,calm,raised,quick)=>(quick?standIn:0)+forms*16+(raised?8:0)+(calm?4:0)+(layered?2:0)+(attenuated?1:0);
+  function describe(layered,forms,attenuated,calm,raised,quick=false){
+    const pass=name+(layered?'Layers':'')+(forms?'Forms'+forms:raised?'Raised':'')+(attenuated?'Attenuated':'')+(calm?'Calm':'')+(quick?'Quick':'');
+    return {pass,source:source(layered,forms,attenuated,calm,raised,quick)};
   }
-  function passFor(layered,forms,attenuated,calm,raised){
-    const i=indexOf(layered,forms,attenuated,calm,raised);
+  function passFor(layered,forms,attenuated,calm,raised,quick){
+    const i=indexOf(layered,forms,attenuated,calm,raised,quick);
     if(!variants[i]){
-      const stage=describe(layered,forms,attenuated,calm,raised);
+      const stage=describe(layered,forms,attenuated,calm,raised,quick);
       variants[i]=makePass(uniforms,stage.source,quadShader,stage.pass);
     }
     return variants[i];
@@ -724,18 +728,22 @@ export function createCloudPass(scene,makePass,uniforms,source,name){
     describe,
     // Hand a variant to the driver ahead of its first use. The compile
     // callback receives a scene of its own.
-    compile(layered,forms,attenuated,calm,compile,raised=forms>0){
-      const index=indexOf(layered,forms,attenuated,calm,raised);
+    compile(layered,forms,attenuated,calm,compile,raised=forms>0,quick=false){
+      const index=indexOf(layered,forms,attenuated,calm,raised,quick);
       return compiled[index]??=(async()=>{
-        const pass=passFor(layered,forms,attenuated,calm,raised);
-        if(pass===current)return;
-        const stage=new Scene();
-        stage.add(pass);
-        await compile(stage);
+        const pass=passFor(layered,forms,attenuated,calm,raised,quick);
+        if(pass!==current){
+          const stage=new Scene();
+          stage.add(pass);
+          await compile(stage);
+        }
+        finished[index]=true;
       })().catch(error=>{compiled[index]=null;throw error});
     },
     select(layered,forms=0,attenuated=false,calm=false,raised=forms>0){
-      const next=passFor(layered,forms,attenuated,calm,raised);
+      const index=indexOf(layered,forms,attenuated,calm,raised);
+      const next=!finished[index]&&finished[index+standIn]?variants[index+standIn]:
+        passFor(layered,forms,attenuated,calm,raised);
       if(current===next)return;
       current?.removeFromParent();
       scene.add(next);

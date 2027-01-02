@@ -12,7 +12,7 @@ The two renderers share the API. The demo uses native WebGPU where the browser o
 
 ## Fly yourself
 
-**Fly yourself** puts you in front of a tower at sunrise, in one world with all five forms. Add `?fly` to start there. It runs on WebGPU and on WebGL 2, where the first take-off can take half a minute while the browser builds the shader.
+**Fly yourself** puts you in front of a tower at sunrise, in one world with all five forms. Add `?fly` to start there. It runs on WebGPU and on WebGL 2. The first start on WebGL 2 waits for the browser to build the cloud shader, and the message shows each step. That flight takes off with three clouds. The fourth and the lightning follow when their shaders are ready.
 
 | | |
 | --- | --- |

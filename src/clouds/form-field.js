@@ -16,7 +16,9 @@ float bankVisibility(vec3 q,vec3 dims,vec3 scale,float wide){
 }
 `;
 
-export function formField(count,shadow=false,layered=false){
+// quick leaves the light of a placed cloud to its prepared grid and drops the
+// rooms inside one. See createCloudPass.
+export function formField(count,shadow=false,layered=false,quick=false){
   if(!count)return '';
   return /*glsl*/`
 uniform highp sampler3D formLightGrid;
@@ -108,7 +110,7 @@ vec4 formLighting(vec3 p,float footprint,float eye,vec4 centreWater){
     float end=max(0.,hit${i}.x);
     vec4 farLight=vec4(0.,1.,1.,0.);
     float variation=0.;
-    if(hit${i}.x<=0.){
+    ${quick?'':`if(hit${i}.x<=0.){
       // Reuse the primary density, then take just two more probes.
       // The weights sum to one, with a first moment of half the chord.
       end=min(hit${i}.y,min(297.5,3.5/length(dir${i}*formCells${i}.xyz)));
@@ -129,13 +131,13 @@ vec4 formLighting(vec3 p,float footprint,float eye,vec4 centreWater){
       }
       variation=min(1.,24.*abs(startMass-mass));
       light.r+=mass*end*${formExtinction}*formCentre${i}.w;
-    }
+    }`}
     if(end<hit${i}.y)farLight=formFaded(formGrid(pos${i}+dir${i}*end,formMap${i}),formFade.${'xyzw'[i]});
     // Exponentiating a filtered column underestimates transmission at
     // a grazing boundary. Limit this correction to varying densities
     // and partially transmitting columns. Preserve solid shadows.
     light.r+=farLight.r*(1.-.30*variation*max(0.,1.-.25*farLight.r));
-    vec2 spread=hit${i}.x<=0.?sky${i}.gb:farLight.gb;${layered?`
+    vec2 spread=hit${i}.x<=0.?sky${i}.gb:farLight.gb;${layered&&!quick?`
     if(spread.y>0.&&spread.y<1.&&dot(centreWater,vec4(1.))==0.){
       vec3 entry=pos${i}+dir${i}*max(0.,hit${i}.x);
       spread.y=bankVisibility(entry,formMap${i}.xyz,formScale${i}.xyz,spread.y);
@@ -182,7 +184,7 @@ export const viewMargin=3.5;
 
 // Split at each bank and box boundary. March both media in the same
 // integral. An empty-space jump may never step past the next bank probe.
-export function formSegments(count,layered=false){
+export function formSegments(count,layered=false,quick=false){
   return /*glsl*/`
     vec2 bank=bounds.xy;
     if(cloud<=0.&&stormTiming.y<=0.&&vortexDisc.w<=0.)bank.y=bank.x;
@@ -298,14 +300,14 @@ export function formSegments(count,layered=false){
               }
             }
           }`)}
-          if(within>0.&&local.x>0.){
+          ${quick?'':`if(within>0.&&local.x>0.){
             float open=within*(1.-smoothstep(420.,1250.,distance));
             vec3 place=origin+flow+ray*distance;
             float level=log2(1.+distance*.011);
             float wall=smoothstep(.54,.645,formFold(place,true,level));
             float thin=mix(1.,.0006+.015*formShred(place,level)+.4*wall*wall,open);
             local*=thin;centreWater*=thin;
-          }
+          }`}
           // Measured at a jittered point within the cell. The whole
           // proposed wider interval lies inside the safe radius.
           // Never average light across the gap left by a jump.

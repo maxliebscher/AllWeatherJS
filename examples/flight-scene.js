@@ -23,7 +23,7 @@ const lakeLevel=125;
 // Extra depth in the folds close to the eye.
 const relief=1.8;
 
-export function createFlight({camera,sky,weather,ground,matte,flash,scene,renderer,native,loadForm,fieldScale,view,hide}){
+export function createFlight({camera,sky,weather,ground,matte,flash,scene,renderer,native,quick,loadForm,fieldScale,view,hide}){
   const positions=ground.mesh.geometry.attributes.position.array,valley=polarHeight(positions);
   const groundAt=(x,z)=>valley(x-world.centre.x,z-world.centre.z);
   const pilot=createPilot({groundAt}),director=createDirector(),light=createLight();
@@ -60,16 +60,18 @@ export function createFlight({camera,sky,weather,ground,matte,flash,scene,render
     return true;
   }
   // WebGL drivers need far longer for four clouds than for three. Take off
-  // with the shader that the view over the valley shares, and let the
+  // with the quick shader that the view over the valley shares, and let the
   // fourth cloud and the flashes follow when theirs are ready.
   function compile(){
-    return compiled??=sky.compile({layered:true,raised:true,forms:native?4:3}).then(()=>{finishShaders()})
+    return compiled??=sky.compile({layered:true,raised:true,forms:native?4:3,quick}).then(()=>{finishShaders()})
       .catch(error=>{compiled=null;throw error});
   }
   function finishShaders(){
     return complete??=(async()=>{
       await sky.compile({layered:true,raised:true,forms:4});
       full=true;
+      // For the way back to the valley.
+      if(!native)await sky.compile({layered:true,raised:true,forms:3});
       await sky.compile({layered:true,raised:true,forms:4,storms:true});
       stormy=true;
     })().catch(()=>{complete=null});

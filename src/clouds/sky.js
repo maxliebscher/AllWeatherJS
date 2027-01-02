@@ -127,8 +127,8 @@ export async function createVolumeSky(scene,camera,renderer,shared,fields,backen
   Object.assign(uniforms,shadow.uniforms);
   const raw=target(),passScene=new T.Scene(),passCamera=new T.OrthographicCamera(-1,1,1,-1,0,1);
   const trace=createCloudPass(passScene,makePass,uniforms,
-    (layered,count,attenuated,calm,raised)=>!layered&&!tables&&!count&&!calm&&!raised?traceClouds:
-      makeCloudTrace({atmosphere:!!tables,layered,forms:count,raised,network,attenuated,calm,terrain:!!shared.terrain}),
+    (layered,count,attenuated,calm,raised,quick)=>!layered&&!tables&&!count&&!calm&&!raised?traceClouds:
+      makeCloudTrace({atmosphere:!!tables,layered,forms:count,raised,network,attenuated,calm,quick,terrain:!!shared.terrain}),
     (tables?'traceAir':'trace')+(network?'Neural':''));
   // Translate the initial passes away from the render thread. A layered
   // or storm variant can also be prepared by the host through compile().
@@ -196,7 +196,8 @@ export async function createVolumeSky(scene,camera,renderer,shared,fields,backen
     setMotionScale(value){history.scale=value},
     setMotionFilter(value){history.resolve.soft.value=value},
     // The target and the output state belong to the key of a program.
-    async compile({layered=false,forms:count=0,storms=false,raised=false}={}){
+    // quick builds the stand-in of createCloudPass, on WebGL only.
+    async compile({layered=false,forms:count=0,storms=false,raised=false,quick=false}={}){
       if(!Number.isInteger(count)||count<0||count>4)throw new RangeError('Expected 0 to 4 cloud forms');
       if(backend){
         await backend.prepare([shadow.describe(!!layered,count,false,false,raised||count>0),
@@ -212,7 +213,7 @@ export async function createVolumeSky(scene,camera,renderer,shared,fields,backen
         return work;
       };
       await Promise.all([
-        trace.compile(!!layered,count,false,staged&&!storms,into(raw),raised||count>0),
+        trace.compile(!!layered,count,false,staged&&!storms,into(raw),raised||count>0,quick&&!backend&&count>0),
         // A first draw would make the whole page wait for the driver.
         backend?null:shadow.compile(!!layered,count,false,false,into(shadow.target),raised||count>0)
       ]);
