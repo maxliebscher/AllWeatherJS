@@ -24,6 +24,19 @@ export function webglPass(uniforms,fragmentShader,vertexShader=quadShader){
   quad.frustumCulled=false;
   return quad;
 }
+// Hands the trace to a WebGL driver before the sky exists. It takes many
+// seconds, and tables, valley and volumes can be prepared meanwhile. The
+// renderer finds the finished program again by its source. Call dispose
+// once the sky has compiled the same variant.
+export function startTrace(renderer,options){
+  const pass=webglPass({},makeCloudTrace(options)),stage=new T.Scene(),target=webglTarget({type:T.HalfFloatType,depthBuffer:false});
+  stage.add(pass);
+  const old=renderer.getRenderTarget();
+  renderer.setRenderTarget(target);
+  const ready=renderer.compileAsync(stage,new T.OrthographicCamera(-1,1,1,-1,0,1));
+  renderer.setRenderTarget(old);
+  return {ready,dispose(){pass.geometry.dispose();pass.material.dispose();target.dispose()}};
+}
 export const webglTarget=options=>new T.WebGLRenderTarget(1,1,options);
 
 // In WebGL, setRenderTarget restores a target's own rectangles, losing
@@ -114,8 +127,8 @@ export async function createVolumeSky(scene,camera,renderer,shared,fields,backen
   Object.assign(uniforms,shadow.uniforms);
   const raw=target(),passScene=new T.Scene(),passCamera=new T.OrthographicCamera(-1,1,1,-1,0,1);
   const trace=createCloudPass(passScene,makePass,uniforms,
-    (layered,count,attenuated,calm,raised)=>!layered&&!tables&&!count&&!calm&&!raised?traceClouds:
-      makeCloudTrace({atmosphere:!!tables,layered,forms:count,raised,network,attenuated,calm,terrain:!!shared.terrain}),
+    (layered,count,attenuated,calm,raised,quick)=>!layered&&!tables&&!count&&!calm&&!raised?traceClouds:
+      makeCloudTrace({atmosphere:!!tables,layered,forms:count,raised,network,attenuated,calm,quick,terrain:!!shared.terrain}),
     (tables?'traceAir':'trace')+(network?'Neural':''));
   // Translate the initial passes away from the render thread. A layered
   // or storm variant can also be prepared by the host through compile().
@@ -165,7 +178,7 @@ export async function createVolumeSky(scene,camera,renderer,shared,fields,backen
   display.raycast=()=>{};
   scene.add(display);
   const offscreen=rasterState(renderer);
-  let ready=false,disposed=false,exporting=false;
+  let ready=false,disposed=false,exporting=false,resolving=null;
   const invalidate=()=>{ready=false;history.invalidate();shadow.invalidate();air?.invalidate()};
   const canvas=backend?null:renderer.domElement;
   canvas?.addEventListener('webglcontextrestored',invalidate);
@@ -183,21 +196,28 @@ export async function createVolumeSky(scene,camera,renderer,shared,fields,backen
     setMotionScale(value){history.scale=value},
     setMotionFilter(value){history.resolve.soft.value=value},
     // The target and the output state belong to the key of a program.
-    async compile({layered=false,forms:count=0,storms=false,raised=false}={}){
+    // quick builds the stand-in of createCloudPass, on WebGL only.
+    async compile({layered=false,forms:count=0,storms=false,raised=false,quick=false}={}){
       if(!Number.isInteger(count)||count<0||count>4)throw new RangeError('Expected 0 to 4 cloud forms');
       if(backend){
         await backend.prepare([shadow.describe(!!layered,count,false,false,raised||count>0),
           trace.describe(!!layered,count,false,staged&&!storms,raised||count>0)]);
         if(disposed)throw new Error('Sky already disposed');
       }
-      await trace.compile(!!layered,count,false,staged&&!storms,stage=>{
+      const into=target=>stage=>{
         let work;
         offscreen(()=>{
-          renderer.setRenderTarget(raw);
+          renderer.setRenderTarget(target);
           work=renderer.compileAsync(stage,passCamera);
         });
         return work;
-      },raised||count>0);
+      };
+      await Promise.all([
+        trace.compile(!!layered,count,false,staged&&!storms,into(raw),raised||count>0,quick&&!backend&&count>0),
+        // A first draw would make the whole page wait for the driver.
+        backend?null:shadow.compile(!!layered,count,false,false,into(shadow.target),raised||count>0),
+        backend?null:resolving??=into(next)(resolveScene)
+      ]);
     },
     async exportHDR({width=2048}={}){
       if(width!==2048&&width!==4096)throw new RangeError('Expected an HDR width of 2048 or 4096');

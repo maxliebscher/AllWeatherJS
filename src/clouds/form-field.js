@@ -16,7 +16,9 @@ float bankVisibility(vec3 q,vec3 dims,vec3 scale,float wide){
 }
 `;
 
-export function formField(count,shadow=false,layered=false){
+// quick leaves the light of a placed cloud to its prepared grid. The march
+// also skips the second look at bank edges. See createCloudPass.
+export function formField(count,shadow=false,layered=false,quick=false){
   if(!count)return '';
   return /*glsl*/`
 uniform highp sampler3D formLightGrid;
@@ -108,7 +110,7 @@ vec4 formLighting(vec3 p,float footprint,float eye,vec4 centreWater){
     float end=max(0.,hit${i}.x);
     vec4 farLight=vec4(0.,1.,1.,0.);
     float variation=0.;
-    if(hit${i}.x<=0.){
+    ${quick?'':`if(hit${i}.x<=0.){
       // Reuse the primary density, then take just two more probes.
       // The weights sum to one, with a first moment of half the chord.
       end=min(hit${i}.y,min(297.5,3.5/length(dir${i}*formCells${i}.xyz)));
@@ -129,13 +131,13 @@ vec4 formLighting(vec3 p,float footprint,float eye,vec4 centreWater){
       }
       variation=min(1.,24.*abs(startMass-mass));
       light.r+=mass*end*${formExtinction}*formCentre${i}.w;
-    }
+    }`}
     if(end<hit${i}.y)farLight=formFaded(formGrid(pos${i}+dir${i}*end,formMap${i}),formFade.${'xyzw'[i]});
     // Exponentiating a filtered column underestimates transmission at
     // a grazing boundary. Limit this correction to varying densities
     // and partially transmitting columns. Preserve solid shadows.
     light.r+=farLight.r*(1.-.30*variation*max(0.,1.-.25*farLight.r));
-    vec2 spread=hit${i}.x<=0.?sky${i}.gb:farLight.gb;${layered?`
+    vec2 spread=hit${i}.x<=0.?sky${i}.gb:farLight.gb;${layered&&!quick?`
     if(spread.y>0.&&spread.y<1.&&dot(centreWater,vec4(1.))==0.){
       vec3 entry=pos${i}+dir${i}*max(0.,hit${i}.x);
       spread.y=bankVisibility(entry,formMap${i}.xyz,formScale${i}.xyz,spread.y);

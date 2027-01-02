@@ -198,8 +198,9 @@ const ordinaryMarch=(layered,panorama)=>/*glsl*/`if(span>0.){
       if(density>.002){
         float mass=1.-exp(-density*stepSize*absorb);
         float solarRise=slope+distance*(mu-h*slope)/airRadius;
-        float lightDepth=sunlight(p,y,solarRise,density);
-        float ceiling=lightSteps<4?density:cloudDensity(p+skyAxis*33.,y+33./layerDepth,.83,false);
+        vec2 probes=sunlight(p,y,solarRise,density,lightSteps>=4);
+        float lightDepth=probes.x;
+        float ceiling=lightSteps<4?density:probes.y;
         ${layered?`// Reuse the measured column at low quality. A single
         // density sample on the frayed underside can miss a solid roof.
         if(lightSteps<4)ceiling=max(ceiling,strata.z*.88*smoothstep(.7,4.,lightDepth));`:''}
@@ -218,7 +219,7 @@ const ordinaryMarch=(layered,panorama)=>/*glsl*/`if(span>0.){
 export function makeCloudTrace({
   volume,intersection=flatGround,shadow=shadowLookup,
   terrain=false,
-  curtain=rainVeil,column=soakedAir,beams=airShafts,atmosphere=false,layered=false,forms=0,raised=forms>0,panorama=false,network='',attenuated=false,calm=false
+  curtain=rainVeil,column=soakedAir,beams=airShafts,atmosphere=false,layered=false,forms=0,raised=forms>0,panorama=false,network='',attenuated=false,calm=false,quick=false
 }={}){
   const matte=terrain&&atmosphere&&forms>0&&!panorama;
   const lowHaze=atmosphere&&layered&&forms>0;
@@ -236,7 +237,7 @@ uniform float flashScale;
 uniform vec4 discharge;${attenuated?'\nuniform vec4 formSunLoss;':''}
 ${volume??volumeUniforms(layered,raised)}
 ${cloudShape(layered,raised)}
-${formField(forms,false,layered)}
+${formField(forms,false,layered,quick)}
 ${skyLight(atmosphere,layered)}
 ${forms?(network?formPhase+network:formOptics)+formColour(atmosphere,layered):cloudLobes}
 ${cloudLight(layered,raised,forms)}
@@ -272,9 +273,12 @@ vec3 lightDischarge(vec3 p,float rho,float height){
   vec3 glow=vec3(.318,.346,1.)*discharge.z*(1.37*spread+reach*1.72+fork*.79);
   return (vec3(.474,.564,1.)*(energy+flicker)+glow)*scattered*(1.+.32*height);
 }
-float sunlight(vec3 p,float h,float solarRise,float density){
+// x is the optical path towards the sun, y the density a little higher up.
+// Both come out of one loop: a Direct3D driver copies the density function
+// into the shader at every call, and optimising the copies takes seconds.
+vec2 sunlight(vec3 p,float h,float solarRise,float density,bool roof){
   float tau=1.27*density;
-  ${forms?`if(cloud<=0.&&stormTiming.y<=0.&&vortexDisc.w<=0.)return 0.;
+  ${forms?`if(cloud<=0.&&stormTiming.y<=0.&&vortexDisc.w<=0.)return vec2(0.);
   // An isolated form may lie entirely below the ordinary bank.
   float entry=0.;
   if(h<0.&&solarRise>.00001)entry=-h*layerDepth/solarRise;
@@ -301,12 +305,26 @@ float sunlight(vec3 p,float h,float solarRise,float density){
     d=18.48;
     firstTap=1;`:''}
   }`:''}
-  for(int i=${layered&&raised?'firstTap':'0'};i<6;i++){
+  float above=0.;
+  for(int i=-1;i<6;i++){
     if(i>=lightSteps)break;
+    bool up=i<0;
+    if(up&&!roof)continue;
+    ${layered&&raised?'if(!up&&i<firstTap)continue;':''}
     float probe=d*layerScale;
-    float y=h+${forms?'(entry+probe)':'probe'}*solarRise/layerDepth;
-    if(y>=1.||y<0.)break;
-    float mass=cloudDensity(p+sunDir*${forms?'(entry+probe)':'probe'},y,float(i)*lodStep+lod,${raised?'i==0':'i<2'}&&lightSteps>3);
+    vec3 at=p+skyAxis*(33.*layerScale);
+    float y=h+33.*layerScale/layerDepth,detail=.83;
+    if(!up){
+      y=h+${forms?'(entry+probe)':'probe'}*solarRise/layerDepth;
+      if(y>=1.||y<0.)break;
+      at=p+sunDir*${forms?'(entry+probe)':'probe'};
+      detail=float(i)*lodStep+lod;
+    }
+    float mass=cloudDensity(at,y,detail,!up&&${raised?'i==0':'i<2'}&&lightSteps>3);
+    if(up){
+      above=mass;
+      continue;
+    }
     tau+=mass*(d*stride.z+stride.w${layered&&raised?'+extra':''});
     ${layered&&raised?'extra=0.;':''}
     if(tau>${bankShadow.stop}.)break;
@@ -316,7 +334,7 @@ float sunlight(vec3 p,float h,float solarRise,float density){
   // Make both paths converge before the exit. At the cutoff direct
   // light is spent but the broadest order still transmits almost half.
   float opaque=fairDay*smoothstep(${bankShadow.stop/2}.,${bankShadow.stop}.,tau);
-  return mix(${bankShadow.extinction}*tau,1./${bankShadow.broad},opaque);
+  return vec2(mix(${bankShadow.extinction}*tau,1./${bankShadow.broad},opaque),above);
 }
 ${raised?`// Uniform steps in reciprocal distance keep the first kilometres
 // stable on a long horizon ray. The metric width of a cell grows
@@ -432,7 +450,7 @@ vec4 trace(vec3 ray){
       // while crossing the outer shell in a climb.
       if(layerScale>1.)level=min(level,max(.72,log2(1.54+distance*.00131/layerScale))+grazing);`:''}
       ${forms?`float bankDensity=0.;
-      if(inBank)bankDensity=cloudDensity(p,y,level,true);${layered?`
+      if(inBank)bankDensity=cloudDensity(p,y,level,true);${layered&&!quick?`
       // A dense cell over 1.44 optical depths can hide its whole leading
       // edge between two probes. Replay only this interval and the last
       // empty one, before committing any extinction. The cap prevents a
@@ -458,10 +476,11 @@ vec4 trace(vec3 ray){
           'if(trans>.25||distance-litAt>38.){'}
           ${forms?'float roomLight=1.;':''}
           float solarRise=slope+distance*(mu-h*slope)/airRadius;
-          lightDepth=sunlight(p,y,solarRise,${forms?'bankDensity':'density'});
-          if(lightSteps>=4${forms?'&&inBank':''}){
-            ceiling=cloudDensity(p+skyAxis*(33.*layerScale),y+33.*layerScale/layerDepth,.83,false);
-          }${forms?'else ceiling=bankDensity;':''}
+          bool roof=lightSteps>=4${forms?'&&inBank':''};
+          vec2 probes=sunlight(p,y,solarRise,${forms?'bankDensity':'density'},roof);
+          lightDepth=probes.x;
+          if(roof)ceiling=probes.y;
+          ${forms?'else ceiling=bankDensity;':''}
           ${forms?`vec4 formSun=formLighting(p,distance*halfPixel,nearby,centreWater);
           if(within>0.){
             // The same rooms let the sun in from its side.
@@ -664,9 +683,12 @@ function withoutStorms(source){
     }
     return kept.length?`uniform ${type} ${kept.join(',')};`:'';
   });
+  // The swirl around a tornado blends two copies of the density.
+  const still=rest.replace(/(float cloudDensity\(vec3 p,float h,float level,bool fine\)\{)[\s\S]*?\n\}/,
+    '$1\n  return cloudVolume(p,h,level,fine,0.);\n}');
   // The radius of the absent vortex divides, so it stays at one.
   // WGSL wants module constants ahead of the first function.
-  return rest.replace('varying vec2 uvSky;\n',match=>match+fixed.join('\n')+'\n');
+  return still.replace('varying vec2 uvSky;\n',match=>match+fixed.join('\n')+'\n');
 }
 export const isCalm=uniforms=>stormInputs.every(name=>{
   const value=uniforms[name]?.value??0;
@@ -682,18 +704,22 @@ export const traceClouds=makeCloudTrace();
 
 // Keep the two expensive density functions out of each other's shader.
 // Each variant is built on its first use and retains its own bindings.
+// A Direct3D driver needs many seconds for a shader with placed clouds. A
+// quick variant is ready sooner. It stands in until the full one is compiled,
+// and only for a host that asked for it with compile({quick:true}).
+const standIn=128;
 export function createCloudPass(scene,makePass,uniforms,source,name){
-  const variants=[],compiled=[];
+  const variants=[],compiled=[],finished=[];
   let current;
-  const indexOf=(layered,forms,attenuated,calm,raised)=>forms*16+(raised?8:0)+(calm?4:0)+(layered?2:0)+(attenuated?1:0);
-  function describe(layered,forms,attenuated,calm,raised){
-    const pass=name+(layered?'Layers':'')+(forms?'Forms'+forms:raised?'Raised':'')+(attenuated?'Attenuated':'')+(calm?'Calm':'');
-    return {pass,source:source(layered,forms,attenuated,calm,raised)};
+  const indexOf=(layered,forms,attenuated,calm,raised,quick)=>(quick?standIn:0)+forms*16+(raised?8:0)+(calm?4:0)+(layered?2:0)+(attenuated?1:0);
+  function describe(layered,forms,attenuated,calm,raised,quick=false){
+    const pass=name+(layered?'Layers':'')+(forms?'Forms'+forms:raised?'Raised':'')+(attenuated?'Attenuated':'')+(calm?'Calm':'')+(quick?'Quick':'');
+    return {pass,source:source(layered,forms,attenuated,calm,raised,quick)};
   }
-  function passFor(layered,forms,attenuated,calm,raised){
-    const i=indexOf(layered,forms,attenuated,calm,raised);
+  function passFor(layered,forms,attenuated,calm,raised,quick){
+    const i=indexOf(layered,forms,attenuated,calm,raised,quick);
     if(!variants[i]){
-      const stage=describe(layered,forms,attenuated,calm,raised);
+      const stage=describe(layered,forms,attenuated,calm,raised,quick);
       variants[i]=makePass(uniforms,stage.source,quadShader,stage.pass);
     }
     return variants[i];
@@ -702,18 +728,22 @@ export function createCloudPass(scene,makePass,uniforms,source,name){
     describe,
     // Hand a variant to the driver ahead of its first use. The compile
     // callback receives a scene of its own.
-    compile(layered,forms,attenuated,calm,compile,raised=forms>0){
-      const index=indexOf(layered,forms,attenuated,calm,raised);
+    compile(layered,forms,attenuated,calm,compile,raised=forms>0,quick=false){
+      const index=indexOf(layered,forms,attenuated,calm,raised,quick);
       return compiled[index]??=(async()=>{
-        const pass=passFor(layered,forms,attenuated,calm,raised);
-        if(pass===current)return;
-        const stage=new Scene();
-        stage.add(pass);
-        await compile(stage);
+        const pass=passFor(layered,forms,attenuated,calm,raised,quick);
+        if(pass!==current){
+          const stage=new Scene();
+          stage.add(pass);
+          await compile(stage);
+        }
+        finished[index]=true;
       })().catch(error=>{compiled[index]=null;throw error});
     },
     select(layered,forms=0,attenuated=false,calm=false,raised=forms>0){
-      const next=passFor(layered,forms,attenuated,calm,raised);
+      const index=indexOf(layered,forms,attenuated,calm,raised);
+      const next=!finished[index]&&finished[index+standIn]?variants[index+standIn]:
+        passFor(layered,forms,attenuated,calm,raised);
       if(current===next)return;
       current?.removeFromParent();
       scene.add(next);

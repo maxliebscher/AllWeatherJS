@@ -6,7 +6,7 @@ self.onmessage=async({data:{id,op,value}})=>{
     let result;
     switch(op){
       case 'start':
-        lab=await createCloudCanvas(value);
+        lab=await createCloudCanvas({...value,tell:progress=>self.postMessage({progress})});
         break;
       case 'select':
         Object.assign(lab.study.view,value.view);

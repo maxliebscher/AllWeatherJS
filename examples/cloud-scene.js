@@ -5,12 +5,14 @@ import {createWeather,createWeatherSky,prepareSky,prepareAtmosphere,prepareCloud
 import {prepareCloudscape} from '../src/weather/cloudscape.js';
 import {inSlices,nextTask} from '../src/clouds/preparation.js';
 import {latticeRows} from '../src/clouds/noise.js';
+import {startTrace} from '../src/clouds/sky.js';
 import {terrainMatte,terrainProfile,terrainRange} from '../src/clouds/march.js';
 
 import {studies,lightView,resetView,viewTilt,orbitFrame} from './cloud-views.js';
 import {towerGrowth,flightTower} from './cloud-flight.js';
 import {createMeadow,fieldLight,strikeAt} from './cloud-meadow.js';
 import {createFlight} from './flight-scene.js';
+import {openingKinds} from './free-flight.js';
 import {createFlightLoop} from './flight-loop.js';
 export {studies};
 
@@ -21,7 +23,31 @@ function loadForm(name){
   if(!volumes.has(name))volumes.set(name,prepareCloudForm(name).catch(error=>{volumes.delete(name);throw error}));
   return volumes.get(name);
 }
-const parts=kind=>kind==='world'?['supercell','congestus','kelvin-helmholtz','mammatus','lenticular']:kind==='front'?[]:kind==='landscape'?['congestus','supercell']:[kind];
+// What a start is still waiting for. Every entry is real work that ends by
+// itself. tell receives the count, the name of an open one and its age.
+export function createProgress(tell=()=>{}){
+  let list=[];
+  function send(){
+    const open=list.filter(item=>!item.done),item=open.find(item=>!item.last)??open[0];
+    tell({done:list.length-open.length,total:list.length,name:item?.name??'',age:item?performance.now()-item.since:0});
+  }
+  return {
+    // Work that is still going on belongs to the next list as well.
+    begin(){list=list.filter(item=>!item.done)},
+    // last: named only when nothing else is open.
+    track(name,work,last=false){
+      const going=last&&list.find(item=>item.name===name&&!item.done);
+      const item={name,last,since:going?.since??performance.now(),done:false};
+      if(going)list.splice(list.indexOf(going),1);
+      list.push(item);send();
+      const end=()=>{item.done=true;if(list.includes(item))send()};
+      work.then(end,end);
+      return work;
+    }
+  };
+}
+// WebGL takes off with three clouds, see flight-scene.js.
+const parts=(kind,native)=>kind==='world'?openingKinds(native?4:3):kind==='front'?[]:kind==='landscape'?['congestus','supercell']:[kind];
 
 // Uniform times along the route, in metres relative to the valley.
 // The second curve is heading, elevation and bank in radians. Heading
@@ -251,10 +277,18 @@ async function receiver(sky,native,terrain,flash,matte,land){
     renderer.setRenderTarget(...old);
     land.grid.value.set(size.x,size.y,native?1:0);
   }
-  return {measure,ruler,mesh,beam,fill,map,sun,mask,range,reach,wind,time,gusts,lake,mirror:mirror.value};
+  // WebGL: the distance picture, built ahead of its first use.
+  function prepare(renderer){
+    const old=renderer.getRenderTarget();
+    renderer.setRenderTarget(land.target);
+    const done=renderer.compileAsync(alone,lens);
+    renderer.setRenderTarget(old);
+    return done;
+  }
+  return {measure,prepare,ruler,mesh,beam,fill,map,sun,mask,range,reach,wind,time,gusts,lake,mirror:mirror.value};
 }
 
-export async function createCloudStudy(renderer,quality='medium',cloudFormLighting='analytic',report,film=quality==='high',opening=null){
+export async function createCloudStudy(renderer,quality='medium',cloudFormLighting='analytic',report,film=quality==='high',opening=null,progress=createProgress()){
   const scene=new T.Scene(),camera=new T.PerspectiveCamera(39,1,.1,95000);
   const weather=createWeather({preset:{clouds:0,speed:5.5,fog:.009},hour:17.3,day:200,
     seed:3254,latitude:38,north:-36,direction:101,timeScale:0,transition:0,flashes:false,
@@ -265,8 +299,12 @@ export async function createCloudStudy(renderer,quality='medium',cloudFormLighti
     seed:191,latitude:38,north:57,direction:78,timeScale:0,transition:0,flashes:false,
     cloudscape:{bearing:355,development:.52,streets:.5,shelf:.95,cirrus:.1,ripples:.2,stratus:.3,green:.9,verticalScale:1.1,
       shower:{x:260,z:-1250,width:1900,depth:1250},opening:{x:-2100,z:-3700,width:2300,depth:1900}}});
-  const terrain=inSlices(valleyRows(),report);
-  const [fields,atmosphere]=await Promise.all([prepareSky(),prepareAtmosphere()]);
+  const terrain=progress.track('shaping the valley',inSlices(valleyRows(),report));
+  // The flight and the view over the valley draw the same three clouds.
+  const early=!renderer.isWebGPURenderer&&opening&&['world','landscape'].includes(opening.kind)&&cloudFormLighting==='analytic'?
+    startTrace(renderer,{atmosphere:true,layered:true,forms:3,raised:true,calm:true,quick:!film,terrain:true}):null;
+  if(early)progress.track('building the cloud shader',early.ready,true);
+  const [fields,atmosphere]=await progress.track('mixing the sky',Promise.all([prepareSky(),prepareAtmosphere()]));
   await nextTask();
   const matte=new T.Vector4(0,1,0,0);
   const land={grid:{value:new T.Vector3(1,1,-1)},target:new T.RenderTarget(1,1,{type:T.HalfFloatType,format:T.RedFormat,
@@ -277,9 +315,21 @@ export async function createCloudStudy(renderer,quality='medium',cloudFormLighti
   // The clear sky, its layers and three forms make a much smaller shader
   // without rain and lightning. The driver starts on the opening view now,
   // while this thread still builds the valley and the light in the clouds.
-  const compile=(kind,bank)=>sky.compile({layered:kind==='front'||bank,storms:kind==='front',raised:true,
-    forms:kind==='front'?0:kind==='landscape'?3:1}).catch(()=>{}); // Drawing builds it as well.
-  if(opening&&opening.kind!=='world')compile(opening.kind,opening.bank);
+  // On WebGL the valley appears with a quick stand-in, and the full shader
+  // takes over on its own.
+  const quick=!renderer.isWebGPURenderer&&!film&&cloudFormLighting==='analytic';
+  async function compile(kind,bank){
+    const variant={layered:kind==='front'||bank,storms:kind==='front',raised:true,
+      forms:kind==='front'?0:kind==='landscape'?3:1};
+    try{
+      if(!quick||kind!=='landscape'||!bank)return await sky.compile(variant);
+      await sky.compile({...variant,quick});
+      sky.compile(variant).catch(()=>{});
+    }catch{} // Drawing builds it as well.
+  }
+  const first=opening&&(opening.kind==='world'?
+    sky.compile({layered:true,raised:true,forms:renderer.isWebGPURenderer?4:3,quick}).catch(()=>{}):compile(opening.kind,opening.bank));
+  if(early)Promise.all([first,early.ready]).catch(()=>{}).then(()=>early.dispose());
   const layers=Object.create(weather.state,{cloudscape:{value:prepareCloudscape(
     {development:.63,streets:.43,cirrus:.28,ripples:.15},weather.state.flow)}});
   const isolated=Object.create(weather.state,{cloudscape:{value:null}});
@@ -291,7 +341,7 @@ export async function createCloudStudy(renderer,quality='medium',cloudFormLighti
   scene.add(meadow.mesh);
   const bolt=createLightning({scene,seed:23});
   // Three's WebGL renderer builds these next to the sky, off this thread.
-  if(!native&&opening)renderer.compileAsync(scene,camera).catch(()=>{});
+  if(!native&&opening)for(const work of [renderer.compileAsync(scene,camera),ground.prepare(renderer)])work.catch(()=>{});
   const stroke={},soft={};
   const position=new T.Vector3(0,645,0),look=new T.Vector3(),eye=new T.Vector3();
   const centre=new T.Vector3(),anchor=new T.Vector3(),follow=new T.Vector3();
@@ -299,7 +349,7 @@ export async function createCloudStudy(renderer,quality='medium',cloudFormLighti
   const angles=new T.Vector3();
   let kind,selection=0,anchorTerrain=true,landscape,growth=0,stormClock=0;
   // The free flight brings its own camera, places and light to this scene.
-  const freeFlight=createFlight({camera,sky,weather,ground,matte,flash,bolt,scene,renderer,native,loadForm,fieldScale,view,
+  const freeFlight=createFlight({camera,sky,weather,ground,matte,flash,bolt,scene,renderer,native,quick,loadForm,fieldScale,view,
     hide(){meadow.mesh.visible=false;bolt.group.visible=false}});
   function reset(){
     if(kind==='world')return freeFlight.restart();
@@ -311,11 +361,12 @@ export async function createCloudStudy(renderer,quality='medium',cloudFormLighti
   async function select(next,angle='afternoon',bank=next==='landscape'||next==='front'){
     const ticket=++selection;
     if(next!=='world'&&!Object.hasOwn(studies,next))throw new RangeError('Unknown cloud study');
-    const volumes=await Promise.all(parts(next).map(loadForm));
+    progress.begin();
+    const volumes=await Promise.all(parts(next,renderer.isWebGPURenderer).map(name=>progress.track('loading the clouds',loadForm(name))));
     if(ticket!==selection)return false;
     freeFlight.leave();
     if(next==='world'){
-      const staged=await freeFlight.prepare(angle,report);
+      const staged=await freeFlight.prepare(angle,report,progress);
       if(!staged||ticket!==selection)return false;
       kind=next;landscape=null;
       return true;
@@ -339,8 +390,9 @@ export async function createCloudStudy(renderer,quality='medium',cloudFormLighti
     reset();
     if(angle!=='manual')lighting(angle);
     const sun=sunPosition(view.hour,weather.state.day,38,view.north);
-    const staged=await sky.prepareCloudForms(group,sun,report);
-    await compile(kind,bank);
+    const shader=progress.track('building the cloud shader',compile(kind,bank),true);
+    const staged=await progress.track('lighting the clouds',sky.prepareCloudForms(group,sun,report));
+    await shader;
     return staged&&ticket===selection;
   }
   function lighting(preset){
@@ -510,10 +562,11 @@ export async function createCloudStudy(renderer,quality='medium',cloudFormLighti
 
 // Both the offscreen and in-page paths use this exact scene. Keep the
 // driver timing separate from the CPU preparation budget.
-export async function createCloudCanvas({canvas,backend,quality,model,ratio,kind='landscape',bank=kind==='landscape'||kind==='front'}){
+export async function createCloudCanvas({canvas,backend,quality,model,ratio,kind='landscape',bank=kind==='landscape'||kind==='front',tell}){
   // Start every worker and download before the renderer. Each promise is
   // shared, and failures surface where the result is awaited.
-  for(const job of [prepareSky(),prepareAtmosphere(),...parts(kind).map(loadForm)])job.catch(()=>{});
+  for(const job of [prepareSky(),prepareAtmosphere(),...parts(kind,backend==='webgpu').map(loadForm)])job.catch(()=>{});
+  const progress=createProgress(tell);
   const options={canvas,antialias:true,powerPreference:'high-performance'};
   let renderer;
   if(backend==='webgpu'){
@@ -533,7 +586,7 @@ export async function createCloudCanvas({canvas,backend,quality,model,ratio,kind
     stats.batches++;
     stats.maxMs=Math.max(stats.maxMs,ms);
     if(ms>8)stats.over8++;
-  },false,{kind,bank}); // Live playback cannot afford a new light volume every frame.
+  },false,{kind,bank},progress); // Live playback cannot afford a new light volume every frame.
   let w=0,h=0;
   function paint({width,height,view,dt,reset,invalidate}){
     if(w!==width||h!==height){

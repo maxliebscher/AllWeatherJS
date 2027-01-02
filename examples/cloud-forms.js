@@ -68,6 +68,7 @@ async function offscreen(options){
   let id=0,stopped,told=()=>{};
   job.onmessage=({data})=>{
     if(data.flight){told(data.flight);return}
+    if(data.progress){advance(data.progress);return}
     const reply=replies.get(data.id);
     if(!reply)return;
     replies.delete(data.id);
@@ -132,6 +133,24 @@ async function offscreen(options){
     dispose(){if(!stopped)job.postMessage({op:'dispose'})}};
 }
 
+// What is happening and for how long. Drivers do not say how far a shader
+// is, so the page names the open step and counts its seconds.
+let task='',step=null,ticking=0;
+function busy(text){
+  task=text;
+  clearInterval(ticking);
+  if(text)ticking=setInterval(spell,250);
+  spell();
+}
+function advance(progress){
+  step={...progress,at:performance.now()};
+  spell();
+}
+function spell(){
+  if(!task)return;
+  const seconds=step?.total?Math.floor((step.age+performance.now()-step.at)/1000):0;
+  status.textContent=task+(step?.name?` · ${step.done} of ${step.total} · ${step.name}${seconds>1?', '+seconds+' s':''}`:'…');
+}
 async function startRenderer(){
   try{return await launch()}
   catch(error){
@@ -156,11 +175,12 @@ async function launch(){
     }
   }
   const {createCloudCanvas}=await import('./cloud-scene.js');
-  return createCloudCanvas({...options,canvas});
+  return createCloudCanvas({...options,canvas,tell:advance});
 }
 
 async function boot(){
   const startTime=performance.now();
+  busy(query.has('fly')?'Preparing your flight':'Preparing the sky');
   const lab=await startRenderer();
   const {study}=lab;
   const {view,sky}=study;
@@ -216,14 +236,9 @@ async function boot(){
     const light=['sunrise','midday','dusk','storm'].includes(back.moment)?back.moment:'afternoon';
     navigation.clear();
     flying=ready=halted=false;moment=cruise=held=null;
-    status.textContent='Preparing your flight…';
-    // A WebGL driver builds the large cloud shader on the first visit only.
-    const patience=backend==='webgl'&&setTimeout(()=>{
-      if(ticket===revision)status.textContent='Preparing your flight… The first take-off on WebGL 2 can take half a minute.';
-    },2500);
+    busy('Preparing your flight');
     let done=false,reason='';
     try{done=await study.select('world',light)}catch(error){reason=error.message;console.error(error)}
-    clearTimeout(patience);
     if(ticket!==revision)return;
     if(!done){
       await show(back.kind,back.moment).catch(fail);
@@ -236,7 +251,7 @@ async function boot(){
     halt(false);
     await lab.fly(size(),instruments,fail);
     cockpit.start();
-    status.textContent='';unveil();
+    busy('');status.textContent='';unveil();
     const touch=matchMedia('(pointer: coarse)').matches;
     hint(touch?'One finger steers, a second one sets the speed':'Drag to steer · W and S for speed · Shift to go faster · Esc to leave',7000);
   }
@@ -339,7 +354,7 @@ async function boot(){
     navigation.clear();
     flying=ready=false;moment=cruise=held=null;
     $('export').disabled=true;
-    status.textContent='Loading '+studies[kind].title+'…';
+    busy('Loading '+studies[kind].title);
     if(!await study.select(kind,name?'manual':$('angle').value,name?moments[name].bank??true:undefined)||ticket!==revision)return;
     const i=kinds.indexOf(kind);
     $('index').textContent=pad(i+1)+' / '+pad(kinds.length);
@@ -352,7 +367,7 @@ async function boot(){
     const pending=await paint();
     if(lab.drained)await lab.drained();
     if(ticket!==revision)return;
-    status.textContent='';
+    busy('');status.textContent='';
     unveil();
     $('export').disabled=saving;
     ready=true;
@@ -480,6 +495,7 @@ async function boot(){
 
 function fail(error){
   console.error(error);
+  busy('');
   poster.hidden=true;
   status.textContent=error.message;
 }
