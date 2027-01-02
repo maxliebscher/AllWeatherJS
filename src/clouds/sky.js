@@ -24,6 +24,19 @@ export function webglPass(uniforms,fragmentShader,vertexShader=quadShader){
   quad.frustumCulled=false;
   return quad;
 }
+// Hands the trace to a WebGL driver before the sky exists. It takes many
+// seconds, and tables, valley and volumes can be prepared meanwhile. The
+// renderer finds the finished program again by its source. Call dispose
+// once the sky has compiled the same variant.
+export function startTrace(renderer,options){
+  const pass=webglPass({},makeCloudTrace(options)),stage=new T.Scene(),target=webglTarget({type:T.HalfFloatType,depthBuffer:false});
+  stage.add(pass);
+  const old=renderer.getRenderTarget();
+  renderer.setRenderTarget(target);
+  const ready=renderer.compileAsync(stage,new T.OrthographicCamera(-1,1,1,-1,0,1));
+  renderer.setRenderTarget(old);
+  return {ready,dispose(){pass.geometry.dispose();pass.material.dispose();target.dispose()}};
+}
 export const webglTarget=options=>new T.WebGLRenderTarget(1,1,options);
 
 // In WebGL, setRenderTarget restores a target's own rectangles, losing
@@ -190,14 +203,19 @@ export async function createVolumeSky(scene,camera,renderer,shared,fields,backen
           trace.describe(!!layered,count,false,staged&&!storms,raised||count>0)]);
         if(disposed)throw new Error('Sky already disposed');
       }
-      await trace.compile(!!layered,count,false,staged&&!storms,stage=>{
+      const into=target=>stage=>{
         let work;
         offscreen(()=>{
-          renderer.setRenderTarget(raw);
+          renderer.setRenderTarget(target);
           work=renderer.compileAsync(stage,passCamera);
         });
         return work;
-      },raised||count>0);
+      };
+      await Promise.all([
+        trace.compile(!!layered,count,false,staged&&!storms,into(raw),raised||count>0),
+        // A first draw would make the whole page wait for the driver.
+        backend?null:shadow.compile(!!layered,count,false,false,into(shadow.target),raised||count>0)
+      ]);
     },
     async exportHDR({width=2048}={}){
       if(width!==2048&&width!==4096)throw new RangeError('Expected an HDR width of 2048 or 4096');

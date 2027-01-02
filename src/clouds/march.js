@@ -198,8 +198,9 @@ const ordinaryMarch=(layered,panorama)=>/*glsl*/`if(span>0.){
       if(density>.002){
         float mass=1.-exp(-density*stepSize*absorb);
         float solarRise=slope+distance*(mu-h*slope)/airRadius;
-        float lightDepth=sunlight(p,y,solarRise,density);
-        float ceiling=lightSteps<4?density:cloudDensity(p+skyAxis*33.,y+33./layerDepth,.83,false);
+        vec2 probes=sunlight(p,y,solarRise,density,lightSteps>=4);
+        float lightDepth=probes.x;
+        float ceiling=lightSteps<4?density:probes.y;
         ${layered?`// Reuse the measured column at low quality. A single
         // density sample on the frayed underside can miss a solid roof.
         if(lightSteps<4)ceiling=max(ceiling,strata.z*.88*smoothstep(.7,4.,lightDepth));`:''}
@@ -272,9 +273,12 @@ vec3 lightDischarge(vec3 p,float rho,float height){
   vec3 glow=vec3(.318,.346,1.)*discharge.z*(1.37*spread+reach*1.72+fork*.79);
   return (vec3(.474,.564,1.)*(energy+flicker)+glow)*scattered*(1.+.32*height);
 }
-float sunlight(vec3 p,float h,float solarRise,float density){
+// x is the optical path towards the sun, y the density a little higher up.
+// Both come out of one loop: a Direct3D driver copies the density function
+// into the shader at every call, and optimising the copies takes seconds.
+vec2 sunlight(vec3 p,float h,float solarRise,float density,bool roof){
   float tau=1.27*density;
-  ${forms?`if(cloud<=0.&&stormTiming.y<=0.&&vortexDisc.w<=0.)return 0.;
+  ${forms?`if(cloud<=0.&&stormTiming.y<=0.&&vortexDisc.w<=0.)return vec2(0.);
   // An isolated form may lie entirely below the ordinary bank.
   float entry=0.;
   if(h<0.&&solarRise>.00001)entry=-h*layerDepth/solarRise;
@@ -301,12 +305,26 @@ float sunlight(vec3 p,float h,float solarRise,float density){
     d=18.48;
     firstTap=1;`:''}
   }`:''}
-  for(int i=${layered&&raised?'firstTap':'0'};i<6;i++){
+  float above=0.;
+  for(int i=-1;i<6;i++){
     if(i>=lightSteps)break;
+    bool up=i<0;
+    if(up&&!roof)continue;
+    ${layered&&raised?'if(!up&&i<firstTap)continue;':''}
     float probe=d*layerScale;
-    float y=h+${forms?'(entry+probe)':'probe'}*solarRise/layerDepth;
-    if(y>=1.||y<0.)break;
-    float mass=cloudDensity(p+sunDir*${forms?'(entry+probe)':'probe'},y,float(i)*lodStep+lod,${raised?'i==0':'i<2'}&&lightSteps>3);
+    vec3 at=p+skyAxis*(33.*layerScale);
+    float y=h+33.*layerScale/layerDepth,detail=.83;
+    if(!up){
+      y=h+${forms?'(entry+probe)':'probe'}*solarRise/layerDepth;
+      if(y>=1.||y<0.)break;
+      at=p+sunDir*${forms?'(entry+probe)':'probe'};
+      detail=float(i)*lodStep+lod;
+    }
+    float mass=cloudDensity(at,y,detail,!up&&${raised?'i==0':'i<2'}&&lightSteps>3);
+    if(up){
+      above=mass;
+      continue;
+    }
     tau+=mass*(d*stride.z+stride.w${layered&&raised?'+extra':''});
     ${layered&&raised?'extra=0.;':''}
     if(tau>${bankShadow.stop}.)break;
@@ -316,7 +334,7 @@ float sunlight(vec3 p,float h,float solarRise,float density){
   // Make both paths converge before the exit. At the cutoff direct
   // light is spent but the broadest order still transmits almost half.
   float opaque=fairDay*smoothstep(${bankShadow.stop/2}.,${bankShadow.stop}.,tau);
-  return mix(${bankShadow.extinction}*tau,1./${bankShadow.broad},opaque);
+  return vec2(mix(${bankShadow.extinction}*tau,1./${bankShadow.broad},opaque),above);
 }
 ${raised?`// Uniform steps in reciprocal distance keep the first kilometres
 // stable on a long horizon ray. The metric width of a cell grows
@@ -458,10 +476,11 @@ vec4 trace(vec3 ray){
           'if(trans>.25||distance-litAt>38.){'}
           ${forms?'float roomLight=1.;':''}
           float solarRise=slope+distance*(mu-h*slope)/airRadius;
-          lightDepth=sunlight(p,y,solarRise,${forms?'bankDensity':'density'});
-          if(lightSteps>=4${forms?'&&inBank':''}){
-            ceiling=cloudDensity(p+skyAxis*(33.*layerScale),y+33.*layerScale/layerDepth,.83,false);
-          }${forms?'else ceiling=bankDensity;':''}
+          bool roof=lightSteps>=4${forms?'&&inBank':''};
+          vec2 probes=sunlight(p,y,solarRise,${forms?'bankDensity':'density'},roof);
+          lightDepth=probes.x;
+          if(roof)ceiling=probes.y;
+          ${forms?'else ceiling=bankDensity;':''}
           ${forms?`vec4 formSun=formLighting(p,distance*halfPixel,nearby,centreWater);
           if(within>0.){
             // The same rooms let the sun in from its side.
@@ -664,9 +683,12 @@ function withoutStorms(source){
     }
     return kept.length?`uniform ${type} ${kept.join(',')};`:'';
   });
+  // The swirl around a tornado blends two copies of the density.
+  const still=rest.replace(/(float cloudDensity\(vec3 p,float h,float level,bool fine\)\{)[\s\S]*?\n\}/,
+    '$1\n  return cloudVolume(p,h,level,fine,0.);\n}');
   // The radius of the absent vortex divides, so it stays at one.
   // WGSL wants module constants ahead of the first function.
-  return rest.replace('varying vec2 uvSky;\n',match=>match+fixed.join('\n')+'\n');
+  return still.replace('varying vec2 uvSky;\n',match=>match+fixed.join('\n')+'\n');
 }
 export const isCalm=uniforms=>stormInputs.every(name=>{
   const value=uniforms[name]?.value??0;

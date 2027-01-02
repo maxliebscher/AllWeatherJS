@@ -22,6 +22,7 @@ export function device(native=false){
     getRenderTarget(){return this.current[0]},
     getActiveCubeFace(){return this.current[1]},
     getActiveMipmapLevel(){return this.current[2]},
+    async compileAsync(){},
     setRenderTarget(...next){this.current=next},
     render(scene){
       const mesh=scene.children[0];

@@ -71,7 +71,7 @@ export function createCloudShadow(uniforms,{makePass,target:makeTarget}){
     {...uniforms,sunAcross:{value:across},sunVertical:{value:vertical},shadeTaps,shadeWidth},shadowFragment,'shadow');
   let frames=0,writes=0,cover=0,lastSnow=0,lastFront=0,lastSunset=0,lastTime=-1,previousNoise=null,previousWeather=null;
   return {
-    uniforms:shared,describe:screen.describe,
+    uniforms:shared,describe:screen.describe,target,compile:screen.compile,
     invalidate(){previousNoise=null},
     release(){target.dispose();previousNoise=null},
     draw(renderer,quality,forms=0,raised=forms>0){
