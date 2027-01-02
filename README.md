@@ -234,7 +234,7 @@ The first browser check exercises the demo under WebGL. The second runs the prod
 
 ## Credits
 
-The [cloud method notes](docs/cloud-forms.md#what-came-from-where) and [NOTICE](NOTICE) credit the rendering research and reference projects. The five form volumes and optional lighting weights were generated for AllWeatherJS.
+The cloud forms follow the method Andrew Schneider presented at [SIGGRAPH 2023](https://advances.realtimerendering.com/s2023/). The optional neural lighting was inspired by Kyle McDonald's [Neural Clouds](https://github.com/kylemcdonald/neural-clouds). The [cloud method notes](docs/cloud-forms.md#what-came-from-where) and [NOTICE](NOTICE) list all research and reference projects. The five form volumes and optional lighting weights were generated for AllWeatherJS.
 
 The valley, trees, weather field and stereo ambience are generated locally. The [trailer](https://maxliebscher.github.io/AllWeatherJS/AllWeatherJS-Trailer-4.mp4) follows a choreographed flight, rendered frame by frame in WebGPU with the clouds, lakes and light of the free flight. Its wind and thunder come from the library’s own sound engine. [Skies](https://maxliebscher.github.io/AllWeatherJS/AllWeatherJS-Skies.mp4) follows a single continuous camera move through the valley, rendered in WebGL 2 and presented at 1920 × 1080 and 60 frames per second. The film uses a choreographed weather timeline, a detailed stand of spruce trees, a breakable crown and an original score. The live station has its own interactive weather, wind, rain and thunder.
 
