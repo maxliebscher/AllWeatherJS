@@ -12,6 +12,7 @@ function gapTo({volume,position,size,bearing},p){
   const a=bearing*Math.PI/180,c=Math.cos(a),s=Math.sin(a),x=p.x-position.x,z=p.z-position.z;
   const u=(x*c+z*s)/size.x+.5,v=(p.y-position.y)/size.y+.5,w=(z*c-x*s)/size.z+.5;
   if(u<=0||u>=1||v<=0||v>=1||w<=0||w>=1)return 1e4;
+  if(!volume)return 1e4; // Still on its way.
   const {width,height,depth,distance}=volume,at=(t,n)=>Math.min(n/2-1,Math.floor(t*n/2));
   return (distance[at(u,width)+width/2*(at(v,height)+height/2*at(w,depth))]-110)*.25*size.x/width;
 }
@@ -38,12 +39,15 @@ export function createFlight({camera,sky,weather,ground,matte,flash,scene,render
   const place=site=>({volume:volumes.get(site.kind),position:site.position,size:site.size,bearing:site.bearing,density:site.density,drift:0,edge:site.edge??0});
   const weights=()=>director.slots.map(slot=>formWeight(slot.fade));
 
+  // A slow line brings the volumes of the first picture ahead of the others.
+  const load=list=>Promise.all([...new Set(list.map(site=>site.kind))].map(async kind=>volumes.set(kind,await loadForm(kind))));
+
   async function prepare(moment,report,progress){
     const own=++ticket;
     light.go(moment in {sunrise:1,midday:1,afternoon:1,dusk:1,storm:1}?moment:'afternoon',0);
     pilot.reset();director.reset(pilot.state,native||full?4:3);
     clock=storm=inside=0;
-    await Promise.all([...new Set(sites.map(site=>site.kind))].map(async kind=>volumes.set(kind,await loadForm(kind))));
+    await load(director.slots.map(slot=>slot.site));
     sunPosition(light.now.hour,weather.state.day,38,light.now.north,sun);
     // The driver works while this thread prepares the light in the clouds.
     const shader=progress.track('building the cloud shader',compile().catch(()=>{}),true); // Drawing builds it as well.
@@ -52,6 +56,7 @@ export function createFlight({camera,sky,weather,ground,matte,flash,scene,render
     if(!staged||own!==ticket)return false;
     bolt??=createLightning({scene,seed:47,maxWidth:24});
     active=true;
+    load(sites).catch(()=>{}); // A change of place asks again.
     return true;
   }
   // WebGL drivers need far longer for four clouds than for three. Take off
@@ -70,7 +75,8 @@ export function createFlight({camera,sky,weather,ground,matte,flash,scene,render
     })().catch(()=>{complete=null});
   }
   // All four places at once, for a new start.
-  function rebuild(report){
+  async function rebuild(report){
+    await load(director.slots.map(slot=>slot.site));
     sky.fadeCloudForms(weights(),relief);
     return sky.prepareCloudForms(director.slots.map(slot=>place(slot.site)),direct?weather.state.sun:sun,report,{hold:[...volumes.values()]});
   }
@@ -89,9 +95,17 @@ export function createFlight({camera,sky,weather,ground,matte,flash,scene,render
   }
   function restart(){pilot.reset();sky.invalidateHistory()}
 
+  // New placements in flight. The picture keeps its history.
+  async function stage(next){
+    try{
+      const own=ticket;
+      await load(next());
+      if(own!==ticket)return false;
+      return await sky.prepareCloudForms(next().map(place),weather.state.sun,undefined,{keepHistory:true,hold:[...volumes.values()]});
+    }catch{return false}
+  }
   async function change({slot,site}){
-    const own=ticket,list=director.slots.map((entry,i)=>place(i===slot?site:entry.site));
-    const done=await sky.prepareCloudForms(list,weather.state.sun,undefined,{keepHistory:true,hold:[...volumes.values()]}).catch(()=>false);
+    const own=ticket,done=await stage(()=>director.slots.map((entry,i)=>i===slot?site:entry.site));
     if(own!==ticket)return;
     if(done){director.placed(camera.position,forward,{halfAngle,inside});swaps++}else director.cancel();
   }
@@ -99,8 +113,7 @@ export function createFlight({camera,sky,weather,ground,matte,flash,scene,render
   async function grow(){
     const site=director.grow(camera.position);
     if(!site)return;
-    const own=ticket,list=[...director.slots.map(slot=>place(slot.site)),place(site)];
-    const done=await sky.prepareCloudForms(list,weather.state.sun,undefined,{keepHistory:true,hold:[...volumes.values()]}).catch(()=>false);
+    const own=ticket,done=await stage(()=>[...director.slots.map(slot=>slot.site),site]);
     if(own!==ticket)return;
     if(done)director.joined(site,camera.position,forward,{halfAngle,inside});else director.cancel();
   }

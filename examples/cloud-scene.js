@@ -12,6 +12,7 @@ import {studies,lightView,resetView,viewTilt,orbitFrame} from './cloud-views.js'
 import {towerGrowth,flightTower} from './cloud-flight.js';
 import {createMeadow,fieldLight,strikeAt} from './cloud-meadow.js';
 import {createFlight} from './flight-scene.js';
+import {openingKinds} from './free-flight.js';
 import {createFlightLoop} from './flight-loop.js';
 export {studies};
 
@@ -45,7 +46,8 @@ export function createProgress(tell=()=>{}){
     }
   };
 }
-const parts=kind=>kind==='world'?['supercell','congestus','kelvin-helmholtz','mammatus','lenticular']:kind==='front'?[]:kind==='landscape'?['congestus','supercell']:[kind];
+// WebGL takes off with three clouds, see flight-scene.js.
+const parts=(kind,native)=>kind==='world'?openingKinds(native?4:3):kind==='front'?[]:kind==='landscape'?['congestus','supercell']:[kind];
 
 // Uniform times along the route, in metres relative to the valley.
 // The second curve is heading, elevation and bank in radians. Heading
@@ -342,7 +344,7 @@ export async function createCloudStudy(renderer,quality='medium',cloudFormLighti
     const ticket=++selection;
     if(next!=='world'&&!Object.hasOwn(studies,next))throw new RangeError('Unknown cloud study');
     progress.begin();
-    const volumes=await Promise.all(parts(next).map(name=>progress.track('loading the clouds',loadForm(name))));
+    const volumes=await Promise.all(parts(next,renderer.isWebGPURenderer).map(name=>progress.track('loading the clouds',loadForm(name))));
     if(ticket!==selection)return false;
     freeFlight.leave();
     if(next==='world'){
@@ -545,7 +547,7 @@ export async function createCloudStudy(renderer,quality='medium',cloudFormLighti
 export async function createCloudCanvas({canvas,backend,quality,model,ratio,kind='landscape',bank=kind==='landscape'||kind==='front',tell}){
   // Start every worker and download before the renderer. Each promise is
   // shared, and failures surface where the result is awaited.
-  for(const job of [prepareSky(),prepareAtmosphere(),...parts(kind).map(loadForm)])job.catch(()=>{});
+  for(const job of [prepareSky(),prepareAtmosphere(),...parts(kind,backend==='webgpu').map(loadForm)])job.catch(()=>{});
   const progress=createProgress(tell);
   const options={canvas,antialias:true,powerPreference:'high-performance'};
   let renderer;

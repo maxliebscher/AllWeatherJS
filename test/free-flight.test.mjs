@@ -250,3 +250,9 @@ test('the scene takes off, swaps a place without a cut and lands again',async t=
   assert.equal(sky.stats().cloudForms,1);
   assert.equal(study.state.charge,0);
 });
+
+test('the first picture waits only for its own volumes',async()=>{
+  const {openingKinds}=await import('../examples/free-flight.js');
+  assert.deepEqual(openingKinds(3),['supercell','congestus','kelvin-helmholtz']);
+  assert.deepEqual(openingKinds(4),['supercell','congestus','kelvin-helmholtz','mammatus']);
+});

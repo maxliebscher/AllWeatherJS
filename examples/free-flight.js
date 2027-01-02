@@ -184,6 +184,12 @@ export function createDirector(plan=sites,places=4){
   }
   return {slots,reset,update,grow,joined,placed,cancel(){busy=false;rest=2}};
 }
+// The forms of the first picture, each once. The others can wait.
+export function openingKinds(count){
+  const director=createDirector();
+  director.reset(world.start,count);
+  return [...new Set(director.slots.map(slot=>slot.site.kind))];
+}
 // Weight of the extinction for a fade from 0 to 1. A cloud is hundreds of
 // optical depths thick, so an even ramp would show nothing for a moment and
 // then everything at once.
