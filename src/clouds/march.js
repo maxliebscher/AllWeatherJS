@@ -450,7 +450,7 @@ vec4 trace(vec3 ray){
       // while crossing the outer shell in a climb.
       if(layerScale>1.)level=min(level,max(.72,log2(1.54+distance*.00131/layerScale))+grazing);`:''}
       ${forms?`float bankDensity=0.;
-      if(inBank)bankDensity=cloudDensity(p,y,level,true);${layered?`
+      if(inBank)bankDensity=cloudDensity(p,y,level,true);${layered&&!quick?`
       // A dense cell over 1.44 optical depths can hide its whole leading
       // edge between two probes. Replay only this interval and the last
       // empty one, before committing any extinction. The cap prevents a

@@ -16,8 +16,8 @@ float bankVisibility(vec3 q,vec3 dims,vec3 scale,float wide){
 }
 `;
 
-// quick leaves the light of a placed cloud to its prepared grid. See
-// createCloudPass.
+// quick leaves the light of a placed cloud to its prepared grid. The march
+// also skips the second look at bank edges. See createCloudPass.
 export function formField(count,shadow=false,layered=false,quick=false){
   if(!count)return '';
   return /*glsl*/`
