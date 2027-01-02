@@ -516,9 +516,19 @@ export interface VortexModel {
   readonly keys: readonly VortexLifeKey[];
   readonly cloudBase: number;
   readonly seed: number;
-  at(time: number, out?: VortexState): VortexState;
-  wind(x: number, y: number, z: number, time: number, out?: VortexWind): VortexWind;
+  at(time: number, out?: Partial<VortexState>): VortexState;
+  wind(x: number, y: number, z: number, time: number, out?: Partial<VortexWind>): VortexWind;
 }
+export interface VortexOptions {
+  path?: readonly { time: number; x: number; z: number }[];
+  life?: readonly VortexLifeInput[];
+  groundAt?: GroundAt;
+  cloudBase?: number;
+  lean?: Point2;
+  sway?: number;
+  seed?: number;
+}
+export function createVortex(options?: VortexOptions): VortexModel;
 export function createTornado(options: TornadoOptions): Promise<{
   readonly group: Group;
   readonly vortex: VortexModel;
@@ -533,7 +543,7 @@ export function createTornado(options: TornadoOptions): Promise<{
     windX?: number;
     windZ?: number;
   };
-  wind(x: number, y: number, z: number, out?: VortexWind): VortexWind;
+  wind(x: number, y: number, z: number, out?: Partial<VortexWind>): VortexWind;
   dispose(): void;
 }>;
 
