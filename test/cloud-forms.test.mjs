@@ -799,5 +799,6 @@ test('a quick shader stands in until the full one is ready',async()=>{
   trace.select(true,3,false,true,true);
   assert.equal(added.at(-1),'traceLayersForms3Calm');
   const options={forms:3,layered:true,raised:true,atmosphere:true,terrain:true,calm:true};
-  assert.ok(makeCloudTrace({...options,quick:true}).length<makeCloudTrace(options).length-4000);
+  assert.ok(makeCloudTrace({...options,quick:true}).length<makeCloudTrace(options).length-2000);
+  assert.match(makeCloudTrace({...options,quick:true}),/vec3 folds=/);
 });

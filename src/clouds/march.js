@@ -482,7 +482,7 @@ vec4 trace(vec3 ray){
           if(roof)ceiling=probes.y;
           ${forms?'else ceiling=bankDensity;':''}
           ${forms?`vec4 formSun=formLighting(p,distance*halfPixel,nearby,centreWater);
-          ${quick?'':`if(within>0.){
+          if(within>0.){
             // The same rooms let the sun in from its side.
             float open=within*(1.-smoothstep(420.,1250.,distance));
             vec3 to=p+flow+sunDir*24.;
@@ -497,7 +497,7 @@ vec4 trace(vec3 ray){
             float glow=.5+.55*pow(towards,3.)+.7*pow(towards,14.);
             float lit=(1.-shade)*(1.-shade)*(.3+.7*towards*towards);
             roomLight=mix(1.,mix(glow,.4+1.6*lit,open),within);
-          }`}
+          }
           ${layered?`if(inBank){
             // Separate self-shadow from the penumbra cast by a placement.
             bankDepth=lightDepth+(1.-overBank)*formSun.r;
