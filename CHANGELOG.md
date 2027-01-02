@@ -2,6 +2,7 @@
 
 ## Free flight
 
+- Fixed in the cloud forms example: in Safari the renderer stopped with "undefined is not an object (evaluating 'WC.study')". The browser had started the worker twice.
 - **Fly yourself** in the [cloud forms example](docs/cloud-forms.md#fly-yourself) lets you steer through towers, waves, a pouch canopy and a thunderstorm with mouse, keys or touch. It needs WebGPU.
 - Cloud placements can fade, fray at the sides of their box and change without a visible cut: `fadeCloudForms`, `setMotionScale`, `setMotionFilter`, the `edge` of a placement and the options of `prepareCloudForms`.
 - A wall of cloud opens into shreds as the eye comes close. Before, the change started only inside.

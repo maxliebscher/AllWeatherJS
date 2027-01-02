@@ -1,11 +1,13 @@
-import {createCloudCanvas} from './cloud-scene.js';
-
+// Safari runs a module worker's entry file a second time when another chunk
+// imports it, and the copy takes over the messages without a scene. Keep this
+// file free of static imports, so that the bundler puts shared code elsewhere.
 let lab;
 self.onmessage=async({data:{id,op,value}})=>{
   try{
     let result;
     switch(op){
       case 'start':
+        const {createCloudCanvas}=await import('./cloud-scene.js');
         lab=await createCloudCanvas({...value,tell:progress=>self.postMessage({progress})});
         break;
       case 'select':
