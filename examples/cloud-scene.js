@@ -113,9 +113,9 @@ function* valleyRows(){
   return {geometry,pixels};
 }
 
-async function receiver(sky,native,terrain,flash,matte){
+async function receiver(sky,native,terrain,flash,matte,land){
   const {geometry,pixels}=await terrain;
-  const {near,clear,inner,outer,ridgeStart,ridgeEnd,fadeStart,fadeEnd}=terrainProfile;
+  const {near,clear,inner,outer,rim,ridgeStart,ridgeEnd,fadeStart,fadeEnd}=terrainProfile;
   // Fade out the last fraction of a percent, leaving room for half-float
   // rounding at clear depth. A wide sky tap can cross the valley boundary.
   const clearStart=clear-100,clearEnd=clear-16;
@@ -130,7 +130,7 @@ async function receiver(sky,native,terrain,flash,matte){
   // Land below this height lies under a lake. `mirror` takes a world
   // direction to the screen, where the sky of this frame is looked up.
   const lake={value:-1e5},mirror={value:new T.Matrix4()},taps=[[.004,.36],[.016,.28],[.038,.21],[.075,.15]];
-  let material;
+  let material,ruler;
   if(native){
     const [{MeshBasicNodeMaterial},{uniform,texture,attribute,normalWorld,positionGeometry,positionLocal,positionWorld,vec3,vec4,cameraPosition,vec2,screenUV,smoothstep,mix},
       {createCloudShadow},{createAirPerspective}]=await Promise.all([
@@ -145,6 +145,9 @@ async function receiver(sky,native,terrain,flash,matte){
     const cloud=texture(sky.reflection.skyTexture.value);
     const level=uniform(0).onRenderUpdate(()=>lake.value),lens=uniform(mirror.value);
     material.positionNode=vec3(positionGeometry.x,positionGeometry.y.max(level),positionGeometry.z);
+    ruler=new MeshBasicNodeMaterial();
+    ruler.positionNode=material.positionNode;
+    ruler.colorNode=vec4(positionWorld.sub(cameraPosition).length());
     const view=positionWorld.sub(cameraPosition).normalize(),spot=positionWorld.xz;
     const swell=texture(map,spot.div(930)).rg.add(texture(map,spot.yx.div(vec2(-370,370))).rg).sub(1.41),ripple=swell.mul(.035);
     let mirrored=vec3(0);
@@ -168,7 +171,8 @@ async function receiver(sky,native,terrain,flash,matte){
     const dir=positionWorld.sub(cameraPosition);
     const radius=plane.xy.add(dir.xz.mul(plane.w.div(dir.y.negate().max(.00001)))).length();
     const distance=layer.a.div(scale);
-    const covered=smoothstep(inner,outer,radius).oneMinus().mul(plane.z).mul(dir.y.lessThan(0).select(1,0));
+    const from=plane.w.div(plane.w.div(outer).add(rim)).min(inner);
+    const covered=smoothstep(from,outer,radius).oneMinus().mul(plane.z).mul(dir.y.lessThan(0).select(1,0));
     const cover=covered.mul(smoothstep(clearStart,clearEnd,distance).oneMinus());
     const through=distance.sub(near).div(clear-near).clamp(0,1);
     const ridges=smoothstep(ridgeStart,ridgeEnd,positionLocal.xz.length()).oneMinus();
@@ -224,8 +228,30 @@ async function receiver(sky,native,terrain,flash,matte){
         diffuseColor.a*=groundAlpha;`);
     };
   }
+  ruler??=new T.ShaderMaterial({uniforms:{lake},
+    vertexShader:'uniform float lake;varying vec3 leg;void main(){vec3 p=position;p.y=max(p.y,lake);vec4 at=modelMatrix*vec4(p,1.);leg=at.xyz-cameraPosition;gl_Position=projectionMatrix*viewMatrix*at;}',
+    fragmentShader:'varying vec3 leg;void main(){gl_FragColor=vec4(length(leg));}'});
+  ruler.toneMapped=false;ruler.fog=false;
   material.transparent=true;
-  return {mesh:new T.Mesh(geometry,material),beam,fill,map,sun,mask,range,reach,wind,time,gusts,lake,mirror:mirror.value};
+  const mesh=new T.Mesh(geometry,material),twin=new T.Mesh(geometry,ruler),alone=new T.Scene(),lens=new T.PerspectiveCamera();
+  twin.frustumCulled=false;alone.add(twin);
+  const size=new T.Vector2();
+  // The distance of the land along every ray, for the sky trace. A near
+  // plane of its own keeps the order of ridges tens of kilometres away.
+  function measure(renderer,camera){
+    if(!(mask.value>0)){land.grid.value.z=-1;return}
+    renderer.getDrawingBufferSize(size);
+    land.target.setSize(size.x,size.y);
+    twin.position.copy(mesh.position);
+    lens.copy(camera,false);lens.near=2;
+    lens.updateProjectionMatrix();
+    const old=[renderer.getRenderTarget(),renderer.getActiveCubeFace(),renderer.getActiveMipmapLevel()];
+    renderer.setRenderTarget(land.target);
+    renderer.render(alone,lens);
+    renderer.setRenderTarget(...old);
+    land.grid.value.set(size.x,size.y,native?1:0);
+  }
+  return {measure,ruler,mesh,beam,fill,map,sun,mask,range,reach,wind,time,gusts,lake,mirror:mirror.value};
 }
 
 export async function createCloudStudy(renderer,quality='medium',cloudFormLighting='analytic',report,film=quality==='high',opening=null){
@@ -243,7 +269,11 @@ export async function createCloudStudy(renderer,quality='medium',cloudFormLighti
   const [fields,atmosphere]=await Promise.all([prepareSky(),prepareAtmosphere()]);
   await nextTask();
   const matte=new T.Vector4(0,1,0,0);
-  const sky=await createWeatherSky({renderer,scene,camera,quality,fields,atmosphere,cloudFormLighting,settle:16,staged:true,[terrainMatte]:matte});
+  const land={grid:{value:new T.Vector3(1,1,-1)},target:new T.RenderTarget(1,1,{type:T.HalfFloatType,format:T.RedFormat,
+    minFilter:T.LinearFilter,magFilter:T.LinearFilter,generateMipmaps:false})};
+  if(!renderer.isWebGPURenderer)land.target=new T.WebGLRenderTarget(1,1,{type:T.HalfFloatType,
+    minFilter:T.LinearFilter,magFilter:T.LinearFilter,generateMipmaps:false});
+  const sky=await createWeatherSky({renderer,scene,camera,quality,fields,atmosphere,cloudFormLighting,settle:16,staged:true,[terrainMatte]:{plane:matte,range:{value:land.target.texture},grid:land.grid}});
   // The clear sky, its layers and three forms make a much smaller shader
   // without rain and lightning. The driver starts on the opening view now,
   // while this thread still builds the valley and the light in the clouds.
@@ -255,7 +285,7 @@ export async function createCloudStudy(renderer,quality='medium',cloudFormLighti
   const isolated=Object.create(weather.state,{cloudscape:{value:null}});
   const flash={position:new T.Vector3(),color:new T.Color(0,0,0),reach:420};
   const native=!!renderer.isWebGPURenderer;
-  const ground=await receiver(sky,native,terrain,flash,matte);
+  const ground=await receiver(sky,native,terrain,flash,matte,land);
   scene.add(ground.mesh);
   const meadow=await createMeadow({native,map:ground.map,fill:ground.fill,flash});
   scene.add(meadow.mesh);
@@ -342,7 +372,7 @@ export async function createCloudStudy(renderer,quality='medium',cloudFormLighti
     camera.lookAt(look);
     ground.mesh.position.set(0,0,0);
     ground.mask.value=0;ground.range.value=1;
-    matte.z=0;
+    matte.z=0;ground.measure(renderer,camera);
     ground.sun.copy(s.sun);
     ground.beam.copy(s.tint).multiplyScalar(1.5*s.sunlight);
     ground.fill.setRGB(.33,.42,.32).multiplyScalar(s.daylight).add(s.horizon);
@@ -443,8 +473,7 @@ export async function createCloudStudy(renderer,quality='medium',cloudFormLighti
     // Inside the valley, replace the bare planet behind the cloud with
     // terrain in linear light. Leave the uncertain skyline to the ridge
     // fade. The same ray slope works across tiles and camera rolls.
-    const clearance=(centre.y-camera.position.y)/height;
-    ground.mask.value=view.shadow?0:1-T.MathUtils.smoothstep(clearance,.405,.48);
+    ground.mask.value=view.shadow?0:1;
     ground.range.value=kind==='landscape'&&view.bank?fieldScale:1;
     // Project onto typical foothill height, lowering it for low observers.
     const elevation=Math.min(250,camera.position.y*.125);
@@ -457,13 +486,14 @@ export async function createCloudStudy(renderer,quality='medium',cloudFormLighti
     // The blue half of the dome lights the slopes that face away.
     ground.fill.r+=.12*s.sunset;ground.fill.g+=.17*s.sunset;ground.fill.b+=.3*s.sunset;
 
+    ground.measure(renderer,camera);
     sky.update(!view.bank?isolated:kind==='landscape'?s:layers,view.quality);
     renderer.render(scene,camera);
   }
   function dispose(){
     selection++;
     freeFlight.dispose();
-    sky.dispose();bolt.dispose();meadow.dispose();ground.mesh.geometry.dispose();ground.mesh.material.dispose();ground.map.dispose();
+    sky.dispose();bolt.dispose();meadow.dispose();ground.mesh.geometry.dispose();ground.mesh.material.dispose();ground.ruler.dispose();land.target.dispose();ground.map.dispose();
   }
   // The other views, one at a time, once the first one is on the screen.
   async function warm(){

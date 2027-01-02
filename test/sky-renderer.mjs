@@ -17,7 +17,7 @@ export function device(native=false){
     xr:{enabled:true},extensions:{has:()=>true},capabilities:{maxTextureSize:4096},
     domElement:{addEventListener(){},removeEventListener(){}},
     init:async()=>{},backend:{isWebGPUBackend:true,device:{limits:{maxTextureDimension2D:4096}}},
-    getPixelRatio:()=>1,getScissor:v=>v.copy(viewport),getViewport:v=>v.copy(viewport),
+    getPixelRatio:()=>1,getDrawingBufferSize:v=>v.set(1280,720),getScissor:v=>v.copy(viewport),getViewport:v=>v.copy(viewport),
     getCurrentViewport:v=>v.copy(viewport),
     getRenderTarget(){return this.current[0]},
     getActiveCubeFace(){return this.current[1]},

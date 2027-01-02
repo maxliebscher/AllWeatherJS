@@ -326,10 +326,11 @@ test('the terrain trace filters transmission with cloud light using the existing
   const full=makeCloudTrace(options),matte=makeCloudTrace({...options,terrain:true});
   const normal=assembleSkyShader(full,'skyOnly'),valley=assembleSkyShader(matte,'valley');
   const taps=shader=>shader.match(/textureSampleLevel\(/g).length;
-  assert.ok(valley.images.length===normal.images.length&&taps(valley.wgsl)===taps(normal.wgsl));
+  // The land distance is the only extra picture, read in one place.
+  assert.ok(valley.images.length===normal.images.length+1&&taps(valley.wgsl)===taps(normal.wgsl)+1);
   assert.ok(!full.includes('valleyCover'));
   assert.ok(makeCloudTrace({...options,panorama:true})===makeCloudTrace({...options,panorama:true,terrain:true}));
-  const encoded=/mix\(\s*(\d+)\.,\s*(\d+)\.,\s*trans\s*\)/.exec(valley.wgsl);
+  const encoded=/plane\b[^;]*\b(\d+)\.\s*\*\s*layerScale\s*,\s*coverGround[^;]*;[^;]*plane,\s*(\d+)\.\s*\*\s*layerScale\s*,\s*trans/.exec(valley.wgsl);
   assert.ok(encoded&&/sky\s*\*\s*\(\s*trans\s*\*\s*background\s*\)/.test(valley.wgsl));
   // From inside a cloud both sides of the horizon store the same distance.
   assert.ok(/mix\([^;]*min\(\s*depth\b[^;]*enclosed\s*\)/.test(valley.wgsl)&&!full.includes('enclosed'));
@@ -369,6 +370,55 @@ test('shaded clouds share one indirect light at every distance and distant air c
   }
 });
 
+test('a cloud covers the land behind it and a hill the cloud behind it at every height of the eye',async t=>{
+  // Run the emitted depth code itself. Distances in metres.
+  const glsl=makeCloudTrace({forms:3,layered:true,atmosphere:true,attenuated:true,calm:true,terrain:true});
+  const js=code=>code.replace(/\/\/.*/g,'').replace(/\b(?:float|vec3) (\w+)=/g,'let $1=').replace(/\bdot\(ray,ray\)/g,'1');
+  const limit=/float groundLimit\(float h\)\{([^}]*)\}/.exec(glsl)[1];
+  const store=glsl.slice(glsl.indexOf('float depth=distanceSum'),glsl.indexOf('colour+=sky*(trans*background);'));
+  assert.ok(limit.includes('landDistance')&&store.includes('landDistance'));
+  const {min,max}=Math,mix=(a,b,k)=>a+(b-a)*k,smoothstep=(a,b,x)=>{const k=min(1,max(0,(x-a)/(b-a)));return k*k*(3-2*k)};
+  const run=(code,result,names)=>new Function('min','max','mix','smoothstep',...Object.keys(names),js(code)+result)(min,max,mix,smoothstep,...Object.values(names));
+  const {fadeStart,fadeEnd}=terrainProfile,layerScale=3.45;
+  const end=(h,heightASL,land)=>run(limit.replace(/,land=/,';float land='),'',{h,heightASL,landDistance:()=>land});
+  for(const eye of [210,330,718,870,1029,2500])for(const h of [-.05,-.01,0,.02]){
+    assert.ok(end(h,eye,2000)<=2000,'the hill ends the cloud behind it');
+    assert.equal(end(h,eye,0),h<0?eye/-h:1e7);
+    for(const distance of [600,3000,6900,11500])for(const coverGround of [0,.4,1]){
+      const stored=trans=>run(store,';return depth',{distanceSum:distance*(1-trans),trans,layerScale,coverGround,radius:20000,
+        terrain:{z:1},ray:{y:h},landDistance:()=>30000})/layerScale;
+      const land=value=>smoothstep(fadeStart,fadeEnd,value);
+      assert.ok(land(stored(0))<1e-6,'closed cloud at '+distance+' m from '+eye+' m');
+      assert.ok(land(stored(1))>.999999,'clear air');
+    }
+  }
+  // Neither the film nor the page may go back to a switch by height.
+  const {createCloudStudy}=await import('../examples/cloud-scene.js');
+  t.mock.method(globalThis,'fetch',async url=>new Response(await readFile(url)));
+  const renderer=device(),study=await createCloudStudy(renderer,'high');
+  try{
+    await study.select('landscape');
+    for(const [flight,low] of [[0,true],[.3,false],[1,false]]){
+      study.view.flight=flight;
+      renderer.passes.length=0;
+      study.draw(0);
+      if(low)assert.ok(study.camera.position.y<300);
+      const order=renderer.passes.map(({material})=>material);
+      const trace=order.findIndex(m=>m.fragmentShader?.includes('vec4 trace(')),ruler=order.findIndex(m=>m.fragmentShader?.includes('length(leg)'));
+      const {terrain,landGrid,landRange}=order[trace].uniforms;
+      assert.ok(terrain.value.z===1&&landGrid.value.z===0&&ruler>=0&&ruler<trace);
+      assert.ok(renderer.passes[ruler].target.texture===landRange.value);
+    }
+    await study.select('world');
+    study.flight.direct={slots:true,eye:{x:-1000,y:340,z:8900,yaw:0,pitch:0,roll:0,boost:0,speed:500},light:{hour:5,north:-50,storm:0},strike:{index:0,lap:0,age:2.4}};
+    study.draw(1/60);
+    const mesh=renderer.passes.at(-1).mesh.parent.children.find(o=>o.isMesh&&o.material.transparent);
+    const shader={uniforms:{},vertexShader:'#include <begin_vertex>',fragmentShader:'#include <color_fragment>'};
+    mesh.material.onBeforeCompile(shader);
+    assert.ok(shader.uniforms.above.value===1&&shader.uniforms.terrain.value.z===1);
+  }finally{study.dispose()}
+});
+
 test('the film gap lands inside the terrain footprint, with one sky lookup in both receivers',async t=>{
   const {createCloudStudy}=await import('../examples/cloud-scene.js');
   t.mock.method(globalThis,'fetch',async url=>new Response(await readFile(url)));
@@ -381,7 +431,7 @@ test('the film gap lands inside the terrain footprint, with one sky lookup in bo
       camera.setViewOffset(3840,2160,1271,1431,1298,738);
       sky.invalidateHistory();
       study.draw(0);
-      assert.ok(renderer.passes.length===5&&sky.stats().history.reused===0);
+      assert.ok(renderer.passes.length===6&&sky.stats().history.reused===0);
       const scene=renderer.passes.at(-1).mesh.parent;
       const mesh=scene.children.find(o=>o.isMesh&&o.material.transparent);
       if(native){

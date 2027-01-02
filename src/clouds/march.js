@@ -21,6 +21,23 @@ float groundLimit(float h){
   return h<-.00001?max(0.,heightASL)/-h:1.e7;
 }`;
 
+// The host draws the distance of its land, zero where there is none. landGrid
+// is the size of that picture, and z is one when its first row is the top and
+// negative without land. Two distances across a ridge are never mixed. A
+// cloud behind a hill ends at the hill, at any height of the eye.
+const landGround=/*glsl*/`
+uniform sampler2D landRange;
+uniform vec3 landGrid;
+float landDistance(){
+  if(landGrid.z<0.)return 0.;
+  vec2 at=vec2(uvSky.x,mix(uvSky.y,1.-uvSky.y,landGrid.z));
+  return textureLod(landRange,(floor(at*landGrid.xy)+.5)/landGrid.xy,0.).r;
+}
+float groundLimit(float h){
+  float sea=h<-.00001?max(0.,heightASL)/-h:1.e7,land=landDistance();
+  return land>0.?min(land,sea):sea;
+}`;
+
 // Internal opt-in for the study's terrain receiver. Ordinary skies, including
 // their reflection depth, and the standalone HDR panorama keep the full sky.
 export const terrainMatte=Symbol('terrainMatte');
@@ -28,10 +45,10 @@ export const terrainMatte=Symbol('terrainMatte');
 // Shared by the trace and both receivers. The near reference is 1/16
 // of the clear distance, close to the visible wall at the field scale.
 export const terrainProfile=Object.freeze({
-  near:750,clear:12000,inner:24500,outer:29000,
+  near:750,clear:12000,inner:24500,outer:29000,rim:.03,
   ridgeStart:24000,ridgeEnd:46000,fadeStart:3500,fadeEnd:11200
 });
-const {near,clear,inner,outer,ridgeStart,ridgeEnd,fadeStart,fadeEnd}=terrainProfile;
+const {near,clear,inner,outer,rim,ridgeStart,ridgeEnd,fadeStart,fadeEnd}=terrainProfile;
 
 // The receiver and the trace intersect the same reference plane. Fade back
 // to normal sky well inside the mesh, before the geometric skyline.
@@ -42,7 +59,10 @@ float valleyRadius(vec3 dir){
   return length(terrain.xy+dir.xz*(terrain.w/max(.00001,-dir.y)));
 }
 float valleyCover(float radius){
-  return terrain.z*(1.-smoothstep(${inner}.,${outer}.,radius));
+  // Seen from low down the whole rim is a few rows of pixels. Keep it at
+  // least ${(Math.atan(rim)*180/Math.PI).toFixed(1)} degrees wide, or the sky beside it bleeds into the land.
+  float begin=min(${inner}.,terrain.w/(terrain.w/${outer}.+${rim}));
+  return terrain.z*(1.-smoothstep(begin,${outer}.,radius));
 }`;
 
 const terrainSky=/*glsl*/`
@@ -61,15 +81,17 @@ const terrainBackground=/*glsl*/`
   // The march stops short of zero. Nothing bright may show through that.
   trans=max(0.,trans-.008)/.992;
   float background=1.;
-  if(terrain.z>0.&&ray.y<0.){
-    // One encoding for the whole lower half. A change of it at the rim of
-    // the valley would draw that rim across the clouds in front.
+  if(terrain.z>0.&&landDistance()>0.){
+    // One encoding for all land. Towards the skyline closed cloud keeps its
+    // own distance, as it does against the sky. A change of it would draw
+    // the horizon or the ridges across the clouds in front.
     // Inside a cloud the eye sees closed walls close by. They keep
     // their own distance, which the receiver also reads as closed. The
     // common plane would make the depth jump along the horizon and leave a
     // line there in the history.
     float enclosed=(1.-smoothstep(1000.,2400.,depth))*(1.-smoothstep(0.,.02,trans));
-    depth=mix(mix(${near}.,${clear}.,trans)*layerScale,min(depth,${near}.*layerScale),enclosed);
+    float plane=mix(min(depth,${fadeStart}.*layerScale),${near}.*layerScale,coverGround);
+    depth=mix(mix(plane,${clear}.*layerScale,trans),min(depth,${near}.*layerScale),enclosed);
     // At the distant ridges hand back to the original depth fade. Its
     // remaining sky weight is 1 - (1 - coverGround) * fade. Only the
     // uncovered part of that weight may contain the bare planet.
@@ -98,7 +120,10 @@ const cloudAir=(atmosphere,forms,lowHaze,matte)=>/*glsl*/`if(trans<${atmosphere?
       airShadow*=distance/max(.001,distance+extra);
       distance+=extra;
     }
-    float cover=smoothstep(.43,.93,cloud);
+    ${matte?`// The longer path to the real shell still ends at the land.
+    float solid=landDistance();
+    if(solid>0.)distance=min(distance,solid);
+    `:''}float cover=smoothstep(.43,.93,cloud);
     float water=.000086*cover+.00112*bankMist;
     vec3 veil=horizonColor*vec3(.68,.75,.9);${atmosphere?`
     colour=mix(veil*(1.-trans),colour,exp(-distance*water));
@@ -220,7 +245,7 @@ ${layered?showerVeil:''}
 ${shadow}
 ${column}
 ${beams}
-${intersection}${matte?terrainRange:''}
+${matte?landGround+terrainRange:intersection}
 // Longer intervals near the horizon sample a prefiltered version of the
 // volume. The close light taps are kept tight to recover the small lobes.
 vec3 lightDischarge(vec3 p,float rho,float height){

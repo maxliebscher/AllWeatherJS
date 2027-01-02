@@ -159,9 +159,10 @@ export function createFlight({camera,sky,weather,ground,matte,flash,scene,render
     sky.setMotionFilter(Math.max(close,Math.min(1,2*s.charge)));
 
     ground.mesh.position.set(world.centre.x,0,world.centre.z);
-    // Above the foot of the bank the trace blends cloud over the land. Below
-    // it the hills are plain geometry and cut the sky.
-    ground.mask.value=smoothstep(eye.y,718,1029);
+    // At every height a cloud covers the land behind it and a hill covers the
+    // cloud behind it. A switch with the height of the eye would let the
+    // ground cut off the foot of a tower.
+    ground.mask.value=1;
     ground.lake.value=lakeLevel;ground.range.value=fieldScale;ground.reach.value=flash.reach;ground.gusts.value=0;
     const elevation=Math.min(250,eye.y*.125);
     matte.set(eye.x-world.centre.x,eye.z-world.centre.z,ground.mask.value,Math.max(1,eye.y-elevation));
@@ -171,6 +172,7 @@ export function createFlight({camera,sky,weather,ground,matte,flash,scene,render
     ground.fill.r+=.12*s.sunset;ground.fill.g+=.17*s.sunset;ground.fill.b+=.3*s.sunset;
     bolt.update(camera,s);
     if(direct)renderer.toneMappingExposure=exposure*(direct.exposure??1);
+    ground.measure(renderer,camera);
     sky.update(s,view.quality);
     renderer.render(scene,camera);
   }

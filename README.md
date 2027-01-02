@@ -16,14 +16,14 @@
 </p>
 
 <p align="center">
-  <a href="https://maxliebscher.github.io/AllWeatherJS/AllWeatherJS-Trailer-3.mp4"><picture>
-    <source media="(prefers-reduced-motion: reduce)" srcset="docs/media/trailer-3.jpg">
-    <img src="docs/media/trailer-3.webp" width="100%" alt="Watch the AllWeatherJS trailer. One calm flight from a lake at dawn through a cloud tower, along breaking cloud waves and under glowing pouch clouds past a thunderstorm. The film contains lightning.">
+  <a href="https://maxliebscher.github.io/AllWeatherJS/AllWeatherJS-Trailer-4.mp4"><picture>
+    <source media="(prefers-reduced-motion: reduce)" srcset="docs/media/trailer-4.jpg">
+    <img src="docs/media/trailer-4.webp" width="100%" alt="Watch the AllWeatherJS trailer. One calm flight from a lake at dawn through a cloud tower, along breaking cloud waves and under glowing pouch clouds past a thunderstorm. The film contains lightning.">
   </picture></a>
 </p>
 
 <p align="center">
-  <a href="https://maxliebscher.github.io/AllWeatherJS/AllWeatherJS-Trailer-3.mp4"><strong>Trailer · 34 seconds with sound and lightning</strong></a> ·
+  <a href="https://maxliebscher.github.io/AllWeatherJS/AllWeatherJS-Trailer-4.mp4"><strong>Trailer · 34 seconds with sound and lightning</strong></a> ·
   <a href="https://maxliebscher.github.io/AllWeatherJS/AllWeatherJS-Skies.mp4">Skies · 26 seconds</a> ·
   <a href="https://maxliebscher.github.io/AllWeatherJS/AllWeatherJS-Launch.mp4">Launch trailer · 10 seconds</a> ·
   <a href="https://maxliebscher.github.io/AllWeatherJS/AllWeatherJS-Lightning.mp4">Lightning film · 21 seconds</a> ·
@@ -236,6 +236,6 @@ The first browser check exercises the demo under WebGL. The second runs the prod
 
 The [cloud method notes](docs/cloud-forms.md#what-came-from-where) and [NOTICE](NOTICE) credit the rendering research and reference projects. The five form volumes and optional lighting weights were generated for AllWeatherJS.
 
-The valley, trees, weather field and stereo ambience are generated locally. The [trailer](https://maxliebscher.github.io/AllWeatherJS/AllWeatherJS-Trailer-3.mp4) follows a choreographed flight, rendered frame by frame in WebGPU with the clouds, lakes and light of the free flight. Its wind and thunder come from the library’s own sound engine. [Skies](https://maxliebscher.github.io/AllWeatherJS/AllWeatherJS-Skies.mp4) follows a single continuous camera move through the valley, rendered in WebGL 2 and presented at 1920 × 1080 and 60 frames per second. The film uses a choreographed weather timeline, a detailed stand of spruce trees, a breakable crown and an original score. The live station has its own interactive weather, wind, rain and thunder.
+The valley, trees, weather field and stereo ambience are generated locally. The [trailer](https://maxliebscher.github.io/AllWeatherJS/AllWeatherJS-Trailer-4.mp4) follows a choreographed flight, rendered frame by frame in WebGPU with the clouds, lakes and light of the free flight. Its wind and thunder come from the library’s own sound engine. [Skies](https://maxliebscher.github.io/AllWeatherJS/AllWeatherJS-Skies.mp4) follows a single continuous camera move through the valley, rendered in WebGL 2 and presented at 1920 × 1080 and 60 frames per second. The film uses a choreographed weather timeline, a detailed stand of spruce trees, a breakable crown and an original score. The live station has its own interactive weather, wind, rain and thunder.
 
 [AllWeatherJS](LICENSE) and [Three.js](https://github.com/mrdoob/three.js/blob/dev/LICENSE) use the MIT license.
