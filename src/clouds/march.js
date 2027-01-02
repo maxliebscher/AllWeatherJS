@@ -427,7 +427,7 @@ vec4 trace(vec3 ray){
     // below a self-shadowed fold. Ease in over six degrees at the horizon.
     float groundView=.88*overBank*smoothstep(0.,.1045,-h);
     float bankDepth=0.,bankSun=1.,bankSky=1.;`:''}
-    ${forms?formSegments(forms,layered,quick):`float start=bounds.x,width=span;
+    ${forms?formSegments(forms,layered):`float start=bounds.x,width=span;
     int countHere=steps;
     // A linear progression of cell widths gives a quadratic distribution
     // near the lens. Their sum is exactly width, even on a jittered ray.

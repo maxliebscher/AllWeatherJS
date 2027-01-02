@@ -16,8 +16,8 @@ float bankVisibility(vec3 q,vec3 dims,vec3 scale,float wide){
 }
 `;
 
-// quick leaves the light of a placed cloud to its prepared grid and drops the
-// rooms inside one. See createCloudPass.
+// quick leaves the light of a placed cloud to its prepared grid. See
+// createCloudPass.
 export function formField(count,shadow=false,layered=false,quick=false){
   if(!count)return '';
   return /*glsl*/`
@@ -184,7 +184,7 @@ export const viewMargin=3.5;
 
 // Split at each bank and box boundary. March both media in the same
 // integral. An empty-space jump may never step past the next bank probe.
-export function formSegments(count,layered=false,quick=false){
+export function formSegments(count,layered=false){
   return /*glsl*/`
     vec2 bank=bounds.xy;
     if(cloud<=0.&&stormTiming.y<=0.&&vortexDisc.w<=0.)bank.y=bank.x;
@@ -300,14 +300,14 @@ export function formSegments(count,layered=false,quick=false){
               }
             }
           }`)}
-          ${quick?'':`if(within>0.&&local.x>0.){
+          if(within>0.&&local.x>0.){
             float open=within*(1.-smoothstep(420.,1250.,distance));
             vec3 place=origin+flow+ray*distance;
             float level=log2(1.+distance*.011);
             float wall=smoothstep(.54,.645,formFold(place,true,level));
             float thin=mix(1.,.0006+.015*formShred(place,level)+.4*wall*wall,open);
             local*=thin;centreWater*=thin;
-          }`}
+          }
           // Measured at a jittered point within the cell. The whole
           // proposed wider interval lies inside the safe radius.
           // Never average light across the gap left by a jump.
