@@ -178,7 +178,7 @@ export async function createVolumeSky(scene,camera,renderer,shared,fields,backen
   display.raycast=()=>{};
   scene.add(display);
   const offscreen=rasterState(renderer);
-  let ready=false,disposed=false,exporting=false;
+  let ready=false,disposed=false,exporting=false,resolving=null;
   const invalidate=()=>{ready=false;history.invalidate();shadow.invalidate();air?.invalidate()};
   const canvas=backend?null:renderer.domElement;
   canvas?.addEventListener('webglcontextrestored',invalidate);
@@ -215,7 +215,8 @@ export async function createVolumeSky(scene,camera,renderer,shared,fields,backen
       await Promise.all([
         trace.compile(!!layered,count,false,staged&&!storms,into(raw),raised||count>0,quick&&!backend&&count>0),
         // A first draw would make the whole page wait for the driver.
-        backend?null:shadow.compile(!!layered,count,false,false,into(shadow.target),raised||count>0)
+        backend?null:shadow.compile(!!layered,count,false,false,into(shadow.target),raised||count>0),
+        backend?null:resolving??=into(next)(resolveScene)
       ]);
     },
     async exportHDR({width=2048}={}){

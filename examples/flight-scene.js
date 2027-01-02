@@ -70,8 +70,6 @@ export function createFlight({camera,sky,weather,ground,matte,flash,scene,render
     return complete??=(async()=>{
       await sky.compile({layered:true,raised:true,forms:4});
       full=true;
-      // For the way back to the valley.
-      if(!native)await sky.compile({layered:true,raised:true,forms:3});
       await sky.compile({layered:true,raised:true,forms:4,storms:true});
       stormy=true;
     })().catch(()=>{complete=null});

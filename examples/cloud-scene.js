@@ -277,7 +277,15 @@ async function receiver(sky,native,terrain,flash,matte,land){
     renderer.setRenderTarget(...old);
     land.grid.value.set(size.x,size.y,native?1:0);
   }
-  return {measure,ruler,mesh,beam,fill,map,sun,mask,range,reach,wind,time,gusts,lake,mirror:mirror.value};
+  // WebGL: the distance picture, built ahead of its first use.
+  function prepare(renderer){
+    const old=renderer.getRenderTarget();
+    renderer.setRenderTarget(land.target);
+    const done=renderer.compileAsync(alone,lens);
+    renderer.setRenderTarget(old);
+    return done;
+  }
+  return {measure,prepare,ruler,mesh,beam,fill,map,sun,mask,range,reach,wind,time,gusts,lake,mirror:mirror.value};
 }
 
 export async function createCloudStudy(renderer,quality='medium',cloudFormLighting='analytic',report,film=quality==='high',opening=null,progress=createProgress()){
@@ -333,7 +341,7 @@ export async function createCloudStudy(renderer,quality='medium',cloudFormLighti
   scene.add(meadow.mesh);
   const bolt=createLightning({scene,seed:23});
   // Three's WebGL renderer builds these next to the sky, off this thread.
-  if(!native&&opening)renderer.compileAsync(scene,camera).catch(()=>{});
+  if(!native&&opening)for(const work of [renderer.compileAsync(scene,camera),ground.prepare(renderer)])work.catch(()=>{});
   const stroke={},soft={};
   const position=new T.Vector3(0,645,0),look=new T.Vector3(),eye=new T.Vector3();
   const centre=new T.Vector3(),anchor=new T.Vector3(),follow=new T.Vector3();
