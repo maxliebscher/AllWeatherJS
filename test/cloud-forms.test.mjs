@@ -759,3 +759,26 @@ test('the optional 194 constants replace only indirect light in the live and exp
     assert.ok(!neural.wgsl.includes('neighbours'));
   }
 });
+
+test('the calm trace holds one copy of the density per loop and no tornado blend',()=>{
+  const options={forms:3,layered:true,raised:true,atmosphere:true,terrain:true};
+  const calls=source=>source.match(/\bcloudDensity\(/g).length-1,calm=makeCloudTrace({...options,calm:true});
+  // One for the picture and one for all light probes together.
+  assert.equal(calls(calm),2);
+  assert.ok(!/int copies=1;/.test(calm)&&/int copies=1;/.test(makeCloudTrace(options)));
+});
+
+test('a start names the open step and keeps the age of work that goes on',async()=>{
+  const {createProgress}=await import('../examples/cloud-scene.js');
+  const seen=[],progress=createProgress(state=>seen.push(state)),gate=[];
+  const wait=()=>new Promise(done=>gate.push(done));
+  const shader=progress.track('shader',wait(),true),sky=progress.track('sky',wait());
+  assert.deepEqual([seen.at(-1).done,seen.at(-1).total,seen.at(-1).name],[0,2,'sky']);
+  gate[1]();await sky;await null;
+  assert.deepEqual([seen.at(-1).done,seen.at(-1).total,seen.at(-1).name],[1,2,'shader']);
+  await new Promise(done=>setTimeout(done,30));
+  progress.begin();
+  progress.track('shader',wait(),true);
+  assert.ok(seen.at(-1).total===1&&seen.at(-1).age>=25,'the clock of the shader runs on');
+  gate[0]();await shader;
+});

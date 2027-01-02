@@ -29,7 +29,7 @@ export function createFlight({camera,sky,weather,ground,matte,flash,scene,render
   const input={turn:0,climb:0,throttle:0,boost:false};
   const forward=new T.Vector3(),look=new T.Vector3(),sun=new T.Vector3(),right=new T.Vector3();
   const volumes=new Map(),stroke={},shown={...light.now};
-  let active=false,ticket=0,clock=0,storm=0,inside=0,bolt=null,halfAngle=1,compiled=null,swaps=0;
+  let active=false,ticket=0,clock=0,storm=0,inside=0,bolt=null,halfAngle=1,compiled=null,complete=null,full=false,stormy=false,swaps=0;
   // A film can place the eye, the light and the discharge itself.
   let direct=null;
   // Metres by which the film has moved the bank below the placed clouds.
@@ -38,25 +38,36 @@ export function createFlight({camera,sky,weather,ground,matte,flash,scene,render
   const place=site=>({volume:volumes.get(site.kind),position:site.position,size:site.size,bearing:site.bearing,density:site.density,drift:0,edge:site.edge??0});
   const weights=()=>director.slots.map(slot=>formWeight(slot.fade));
 
-  async function prepare(moment,report){
+  async function prepare(moment,report,progress){
     const own=++ticket;
     light.go(moment in {sunrise:1,midday:1,afternoon:1,dusk:1,storm:1}?moment:'afternoon',0);
-    pilot.reset();director.reset(pilot.state);
+    pilot.reset();director.reset(pilot.state,native||full?4:3);
     clock=storm=inside=0;
-    for(const kind of new Set(sites.map(site=>site.kind)))volumes.set(kind,await loadForm(kind));
+    await Promise.all([...new Set(sites.map(site=>site.kind))].map(async kind=>volumes.set(kind,await loadForm(kind))));
     sunPosition(light.now.hour,weather.state.day,38,light.now.north,sun);
-    await compile().catch(()=>{}); // Drawing builds it as well.
-    if(own!==ticket)return false;
-    if(!await rebuild(report)||own!==ticket)return false;
+    // The driver works while this thread prepares the light in the clouds.
+    const shader=progress.track('building the cloud shader',compile().catch(()=>{}),true); // Drawing builds it as well.
+    const staged=await progress.track('lighting the clouds',rebuild(report));
+    await shader;
+    if(!staged||own!==ticket)return false;
     bolt??=createLightning({scene,seed:47,maxWidth:24});
     active=true;
     return true;
   }
+  // WebGL drivers need far longer for four clouds than for three. Take off
+  // with the shader that the view over the valley shares, and let the
+  // fourth cloud and the flashes follow when theirs are ready.
   function compile(){
-    return compiled??=sky.compile({layered:true,raised:true,forms:4}).then(()=>{
-      // The storm adds its own shader. It must not hold up the take-off.
-      sky.compile({layered:true,raised:true,forms:4,storms:true}).catch(()=>{});
-    }).catch(error=>{compiled=null;throw error});
+    return compiled??=sky.compile({layered:true,raised:true,forms:native?4:3}).then(()=>{finishShaders()})
+      .catch(error=>{compiled=null;throw error});
+  }
+  function finishShaders(){
+    return complete??=(async()=>{
+      await sky.compile({layered:true,raised:true,forms:4});
+      full=true;
+      await sky.compile({layered:true,raised:true,forms:4,storms:true});
+      stormy=true;
+    })().catch(()=>{complete=null});
   }
   // All four places at once, for a new start.
   function rebuild(report){
@@ -85,9 +96,18 @@ export function createFlight({camera,sky,weather,ground,matte,flash,scene,render
     if(done){director.placed(camera.position,forward,{halfAngle,inside});swaps++}else director.cancel();
   }
 
+  async function grow(){
+    const site=director.grow(camera.position);
+    if(!site)return;
+    const own=ticket,list=[...director.slots.map(slot=>place(slot.site)),place(site)];
+    const done=await sky.prepareCloudForms(list,weather.state.sun,undefined,{keepHistory:true,hold:[...volumes.values()]}).catch(()=>false);
+    if(own!==ticket)return;
+    if(done)director.joined(site,camera.position,forward,{halfAngle,inside});else director.cancel();
+  }
+
   function strike(dt){
     const s=weather.state,on=shown.storm;
-    if(on<=.02){
+    if(on<=.02||!native&&!stormy){
       s.strike=null;s.charge=0;flash.color.setRGB(0,0,0);bolt.group.visible=false;
       return;
     }
@@ -152,6 +172,7 @@ export function createFlight({camera,sky,weather,ground,matte,flash,scene,render
     if(!direct?.slots){
       const swap=director.update(dt,eye,forward,{halfAngle,inside});
       if(swap)change(swap);
+      else if(full&&director.slots.length<4)grow();
     }
     sky.fadeCloudForms(direct?.weights??weights(),relief);
     strike(dt);
@@ -177,7 +198,7 @@ export function createFlight({camera,sky,weather,ground,matte,flash,scene,render
     renderer.render(scene,camera);
   }
   return {pilot,input,light,director,prepare,rebuild,compile,leave,restart,draw,groundAt,
-    get active(){return active},
+    get active(){return active},get complete(){return native||stormy},
     set direct(value){direct=value},
     get state(){
       const {x,y,z,speed,roll,pitch,yaw}=pilot.state;

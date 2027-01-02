@@ -127,9 +127,9 @@ export function createDirector(plan=sites,places=4){
   function choose(eye,count,skip=[]){
     return plan.filter(site=>!site.always&&!skip.includes(site)).sort((a,b)=>span(b,eye)-span(a,eye)).slice(0,count);
   }
-  function reset(eye){
+  function reset(eye,count=places){
     const fixed=plan.filter(site=>site.always);
-    slots.splice(0,slots.length,...[...fixed,...choose(eye,places-fixed.length)].map(site=>({site,fade:1,goal:1,rate:1})));
+    slots.splice(0,slots.length,...[...fixed,...choose(eye,count-fixed.length)].map(site=>({site,fade:1,goal:1,rate:1})));
     busy=false;rest=0;
   }
   // Returns {slot, site} when a placement has to be rebuilt. The caller
@@ -161,6 +161,18 @@ export function createDirector(plan=sites,places=4){
     weakest.next=best;weakest.goal=0;weakest.rate=1/7;
     return null;
   }
+  // One more placement than before. The caller answers with joined().
+  function grow(eye){
+    if(busy||slots.length>=places||slots.some(slot=>slot.next))return null;
+    const [best]=choose(eye,1,slots.map(slot=>slot.site));
+    if(best)busy=true;
+    return best??null;
+  }
+  function joined(site,eye,forward,{halfAngle=.95,inside=0}={}){
+    const unseen=inside>.85||outOfSight(site,eye,forward,halfAngle);
+    slots.push({site,next:null,fade:unseen?1:0,goal:1,rate:1/7});
+    busy=false;rest=2;
+  }
   function placed(eye,forward,{halfAngle=.95,inside=0}={}){
     const slot=slots.find(slot=>slot.next);
     if(slot){
@@ -170,7 +182,7 @@ export function createDirector(plan=sites,places=4){
     }
     busy=false;rest=2;
   }
-  return {slots,reset,update,placed,cancel(){busy=false;rest=2}};
+  return {slots,reset,update,grow,joined,placed,cancel(){busy=false;rest=2}};
 }
 // Weight of the extinction for a fade from 0 to 1. A cloud is hundreds of
 // optical depths thick, so an even ramp would show nothing for a moment and

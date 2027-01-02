@@ -212,8 +212,15 @@ test('the scene takes off, swaps a place without a cut and lands again',async t=
   assert.equal(study.kind,'world');
   study.draw(dt);
   assert.ok(flight.state.inside<.01,'starts in the open');
-  for(let i=0;i<295;i++)study.draw(dt);
-  assert.equal(sky.stats().cloudForms,4);
+  assert.equal(sky.stats().cloudForms,3,'takes off with the shader of the valley view');
+  const first=flight.state.places.map(([name])=>name);
+  for(let i=0;i<295;i++){
+    study.draw(dt);
+    await new Promise(done=>setTimeout(done,2));
+  }
+  assert.equal(sky.stats().cloudForms,4,'the fourth cloud follows in flight');
+  assert.deepEqual(flight.state.places.slice(0,3).map(([name])=>name),first);
+  assert.ok(flight.complete);
   assert.ok(flight.state.inside>.2,'inside the first tower within five seconds');
   assert.ok(flight.state.height>100);
   const cuts=sky.stats().history.first;
