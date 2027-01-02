@@ -370,6 +370,23 @@ test('shaded clouds share one indirect light at every distance and distant air c
   }
 });
 
+test('the cells of a long grazing ray stay shorter than a distant cloud without adding any',()=>{
+  const glsl=makeCloudTrace({forms:4,layered:true,atmosphere:true,attenuated:true,calm:true,terrain:true});
+  const block=/float anchor=[\s\S]*?float unit=[^;]*;/.exec(glsl)[0].replace(/\bfloat /g,'let ');
+  const stride=/float projectedStride\(float depth,float unit\)\{([^}]*)\}/.exec(glsl)[1].replace(/\bfloat /g,'let ');
+  const {min,max}=Math,clamp=(x,a,b)=>min(b,max(a,x)),mix=(a,b,k)=>a+(b-a)*k,smoothstep=(a,b,x)=>{const k=clamp((x-a)/(b-a),0,1);return k*k*(3-2*k)};
+  const plan=new Function('float','min','max','clamp','mix','smoothstep','bounds','span','steps',block+'return [anchor,unit]');
+  const next=new Function('max','depth','unit',stride);
+  function cells(start,span,steps=76){
+    const [anchor,unit]=plan(Number,min,max,clamp,mix,smoothstep,{x:start},span,steps),list=[];
+    for(let at=0;at<span&&list.length<200;at+=list.at(-1))list.push(next(max,anchor+at,unit));
+    return list;
+  }
+  const far=cells(0,40000),near=cells(0,8000);
+  assert.ok(far.length<=78&&far.at(-1)<2500&&far[0]<160,far.length+' '+far[0].toFixed(0)+' '+far.at(-1).toFixed(0));
+  assert.ok(near[0]<100,'short rays keep their fine start');
+});
+
 test('a cloud covers the land behind it and a hill the cloud behind it at every height of the eye',async t=>{
   // Run the emitted depth code itself. Distances in metres.
   const glsl=makeCloudTrace({forms:3,layered:true,atmosphere:true,attenuated:true,calm:true,terrain:true});
