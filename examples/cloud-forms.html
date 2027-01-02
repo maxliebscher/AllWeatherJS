@@ -67,6 +67,7 @@
     #kmh{font:600 15px/1 ui-monospace,monospace;min-width:9ch;text-align:right;white-space:nowrap}
     #hint{position:fixed;z-index:1;left:50%;bottom:104px;transform:translateX(-50%);padding:8px 16px;border-radius:999px;
       background:#10273de0;max-width:92vw;text-align:center;pointer-events:none}
+    body:not(.flying) #hint{top:52%;bottom:auto}
     #hint[hidden],#pilot[hidden]{display:none}
     #poster{position:fixed;inset:0;width:100%;height:100%;object-fit:cover;pointer-events:none;transition:opacity .7s}
     #poster.done{opacity:0}

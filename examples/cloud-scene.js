@@ -279,7 +279,7 @@ export async function createCloudStudy(renderer,quality='medium',cloudFormLighti
   // while this thread still builds the valley and the light in the clouds.
   const compile=(kind,bank)=>sky.compile({layered:kind==='front'||bank,storms:kind==='front',raised:true,
     forms:kind==='front'?0:kind==='landscape'?3:1}).catch(()=>{}); // Drawing builds it as well.
-  if(opening)compile(opening.kind,opening.bank);
+  if(opening&&opening.kind!=='world')compile(opening.kind,opening.bank);
   const layers=Object.create(weather.state,{cloudscape:{value:prepareCloudscape(
     {development:.63,streets:.43,cirrus:.28,ripples:.15},weather.state.flow)}});
   const isolated=Object.create(weather.state,{cloudscape:{value:null}});
@@ -495,10 +495,14 @@ export async function createCloudStudy(renderer,quality='medium',cloudFormLighti
     freeFlight.dispose();
     sky.dispose();bolt.dispose();meadow.dispose();ground.mesh.geometry.dispose();ground.mesh.material.dispose();ground.ruler.dispose();land.target.dispose();ground.map.dispose();
   }
-  // The other views, one at a time, once the first one is on the screen.
+  // The flight and the other views, one at a time, once the first one is on
+  // the screen. Nothing is built beside a running flight.
   async function warm(){
-    for(const [name,bank] of [['congestus',true],['front',true],['congestus',false],['landscape',true]])await compile(name,bank);
     await freeFlight.compile().catch(()=>{});
+    for(const [name,bank] of [['congestus',true],['front',true],['congestus',false],['landscape',true]]){
+      if(freeFlight.active)return;
+      await compile(name,bank);
+    }
   }
   return {camera,sky,view,flight:freeFlight,select,warm,draw,reset,lighting,dispose,get state(){return kind==='front'?squall.state:weather.state},
     get kind(){return kind},get duration(){return kind==='landscape'||kind==='front'?20:14}};
