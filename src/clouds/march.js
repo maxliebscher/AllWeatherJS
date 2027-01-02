@@ -396,7 +396,9 @@ vec4 trace(vec3 ray){
     // Anchor the near samples when the far edge moves rapidly on a
     // tangent ray. Short paths retain the full budget. The integral
     // always stops at the actual bank boundary.
-    float anchor=7550.+.58*bounds.x;
+    // Towards the horizon give some of the near cells to the far end. The
+    // last ones would otherwise be longer than a cloud and cut it in slabs.
+    float anchor=mix(7550.,16000.,smoothstep(12000.,30000.,span))+.58*bounds.x;
     float reach=span*(1.+3.*smoothstep(1000.,3800.,span));
     float endRange=max(span,clamp(reach,0.,40000.));
     float unit=endRange/((anchor+endRange)*anchor*float(steps));

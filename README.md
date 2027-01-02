@@ -40,7 +40,7 @@
 
 **Explore the storm effects.** Start a [tornado](https://maxliebscher.github.io/AllWeatherJS/examples/tornado.html) or a [directed strike](https://maxliebscher.github.io/AllWeatherJS/examples/directed-strikes.html) in two standalone examples. Both wait for a click and contain bright flashes. Drag to look around and press **Space** to pause.
 
-**Fly yourself.** [Take off at sunrise](https://maxliebscher.github.io/AllWeatherJS/examples/cloud-forms.html?fly) and steer through towers, breaking waves and a thunderstorm above lakes that mirror the sky. Drag or use the arrow keys to steer, **W** and **S** to change speed and **Shift** to go faster. On a touchscreen, steer with one finger. The flight needs WebGPU, and the storm contains flashes. See [all controls](docs/cloud-forms.md#fly-yourself).
+**Fly yourself.** [Take off at sunrise](https://maxliebscher.github.io/AllWeatherJS/examples/cloud-forms.html?fly) and steer through towers, breaking waves and a thunderstorm above lakes that mirror the sky. Drag or use the arrow keys to steer, **W** and **S** to change speed and **Shift** to go faster. On a touchscreen, steer with one finger. The flight runs on WebGPU and WebGL 2, and the storm contains flashes. See [all controls](docs/cloud-forms.md#fly-yourself).
 
 **Explore the cloud forms.** The [cloud forms example](https://maxliebscher.github.io/AllWeatherJS/examples/cloud-forms.html) places five kinds of clouds over a valley. Fly through the crown of a congestus, compare analytic and learned lighting, or watch three formations at different distances. Save a linear 2K or 4K Radiance panorama. See the [placement and HDR guide](docs/cloud-forms.md).
 
